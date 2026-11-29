@@ -72,7 +72,7 @@ spec:
         # truth, nothing to back up. The git-sync image only provides bash + git;
         # docs-sync/sync.sh does the work, so one container serves every repo.
         - name: docs-sync
-          image: registry.k8s.io/git-sync/git-sync:v4.8.0
+          image: registry.k8s.io/git-sync/git-sync:v4.8.1
           command: ["/bin/bash", "/config/sync.sh"]
           env:
             - name: PERIOD

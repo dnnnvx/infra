@@ -50,7 +50,7 @@ spec:
         drop: ["ALL"]
   steps:
     - name: verify
-      image: ghcr.io/sigstore/cosign/cosign:v3.1.4-dev
+      image: ghcr.io/sigstore/cosign/cosign:v3.1.6-dev
       volumeMounts:
         - name: chains-public-key
           mountPath: /chains
