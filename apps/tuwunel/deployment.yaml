@@ -104,7 +104,7 @@ spec:
             - name: TUWUNEL_IDENTITY_PROVIDER__0__ISSUER_URL
               value: https://auth.casasulgorgo.net
             - name: TUWUNEL_IDENTITY_PROVIDER__0__CALLBACK_URL
-              value: https://matrix.casasulgorgo.net/_matrix/client/unstable/login/sso/callback/$(TUWUNEL_IDENTITY_PROVIDER__0__CLIENT_ID)
+              value: https://matrix.casasulgorgo.net/_tuwunel/sso/callback/$(TUWUNEL_IDENTITY_PROVIDER__0__CLIENT_ID)
             - name: TUWUNEL_IDENTITY_PROVIDER__0__USERID_CLAIMS
               value: '["preferred_username"]'
             - name: TUWUNEL_IDENTITY_PROVIDER__0__UNIQUE_ID_FALLBACKS

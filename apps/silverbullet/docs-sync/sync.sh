@@ -3,7 +3,7 @@
 # /space/<folder>. Shallow, sparse, blobless clones: only the docs are fetched.
 # A repo's folder is swapped in whole, and only when its commit changed.
 # Each repo also gets a #repo page, /space/Repositories/<folder>.md, with its
-# url, branch and last commit (rendered as cards by CONFIG.md).
+# url, branch and last commit.
 # Removing a repo from the list leaves its folder and page behind: delete them by hand.
 set -uo pipefail
 trap 'exit 0' TERM INT
@@ -63,8 +63,8 @@ sync_repo() {
 }
 
 while true; do
-  # the space's front page, config and style are managed in git too (replaced only when they differ)
-  for f in index.md CONFIG.md STYLE.md; do
+  # the space's front page is managed in git too (replaced only when it differs)
+  for f in index.md; do
     if [[ ! -f /space/$f || "$(</space/$f)" != "$(</config/$f)" ]]; then
       cp "/config/$f" "/space/.$f.new" && mv "/space/.$f.new" "/space/$f" &&
         echo "$f: published"

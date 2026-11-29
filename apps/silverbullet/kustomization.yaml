@@ -14,5 +14,4 @@ configMapGenerator:
       - docs-sync/sync.sh
       - docs-sync/repos
       - docs-sync/index.md
-      - docs-sync/CONFIG.md
-      - docs-sync/STYLE.md
+      # CONFIG.md and STYLE.md are left out until they are ported to SilverBullet v3 (Library/)
