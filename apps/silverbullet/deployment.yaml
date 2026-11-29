@@ -30,28 +30,6 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      # Temporary, for the v3 migration: v3 moves a root CONFIG.md to Library/Config.md
-      # as it boots and would run our v2 Lua from there. The docs-sync sidecar starts
-      # alongside the server, so it can't remove the files in time. Both are in git.
-      initContainers:
-        - name: remove-v2-docs-config
-          image: registry.k8s.io/git-sync/git-sync:v4.8.1
-          command: ["rm", "-f", "/space/CONFIG.md", "/space/STYLE.md"]
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            requests:
-              cpu: 5m
-              memory: 16Mi
-            limits:
-              memory: 32Mi
-          volumeMounts:
-            - name: data
-              mountPath: /space
-              subPath: spaces/docs
       containers:
         - name: silverbullet
           image: ghcr.io/silverbulletmd/silverbullet:3.0.1

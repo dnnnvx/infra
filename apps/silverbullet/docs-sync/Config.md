@@ -1,4 +1,4 @@
-Docs space configuration. Managed in git (infra: apps/silverbullet/docs-sync/CONFIG.md) and copied here by docs-sync: edit it there. The look and feel lives next to it in STYLE.md.
+Docs space configuration. Managed in git (infra: apps/silverbullet/docs-sync/Config.md) and copied to Library/Config by docs-sync: edit it there.
 
 ```space-lua
 -- priority: 100
@@ -113,10 +113,7 @@ end
 -- frontmatter as the same card instead of raw YAML.
 tag.define {
   name = "repo",
-  transform = function(o)
-    if o.tag == "page" then o.pageDecoration = { icon = "git-branch" } end
-    return o
-  end,
+  icon = "git-branch",
   renderFrontmatter = function(pageMeta)
     for _, r in ipairs(docs.repos()) do
       if r.name == pageMeta.repo then
@@ -150,7 +147,7 @@ view.define {
     for _, h in ipairs(query[[from h = index.headers() where h.level == 1 select h]]) do
       if not titles[h.page] then titles[h.page] = h.name end
     end
-    local rows = { { name = "Home", ref = "index", icon = "home" } }
+    local rows = { { name = "Home", ref = "index", icon = "house" } }
     for _, r in ipairs(docs.repos()) do
       table.insert(rows, { name = r.name, ref = r.home, icon = "book", hasChildren = #r.pages > 1 })
       local children = {}
@@ -188,4 +185,82 @@ view.define {
 config.set("view.defaults", {
   ["docs.navigate"] = { open = true, width = 260 },
 })
+```
+
+# Cards
+Only the cards are styled, with the theme's own colours, so they follow light and dark mode.
+
+```space-style
+.docs-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+  margin: 8px 0 16px;
+  font-family: var(--ui-font);
+  line-height: 1.5;
+}
+.docs-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-surface-border-color);
+  border-radius: 8px;
+  background: var(--root-background-color);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.docs-card:hover {
+  border-color: var(--ui-accent-color);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+.docs-card-body {
+  flex: 1;
+  padding: 16px 18px 12px;
+  cursor: pointer;
+}
+.docs-card-title {
+  font-size: 1.05em;
+  font-weight: 600;
+  color: var(--editor-heading-color);
+  margin-bottom: 6px;
+}
+.docs-card-title::after {
+  content: " →";
+  color: var(--subtle-color);
+  transition: margin-left 0.15s ease;
+}
+.docs-card:hover .docs-card-title::after {
+  color: var(--ui-accent-color);
+}
+.docs-card-desc,
+.docs-card-subject {
+  font-size: 0.9em;
+  color: var(--subtle-color);
+}
+.docs-card-desc p,
+.docs-card-subject p {
+  margin: 0;
+}
+.docs-card-subject {
+  margin-top: 8px;
+  font-style: italic;
+}
+.docs-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--ui-surface-border-color);
+  font-size: 0.8em;
+  color: var(--subtle-color);
+}
+.docs-card-commit {
+  font-family: ui-monospace, monospace;
+}
+.docs-card-link {
+  margin-left: auto;
+  color: var(--ui-accent-color) !important;
+  text-decoration: none;
+}
+.docs-card-link:hover {
+  text-decoration: underline;
+}
 ```

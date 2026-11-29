@@ -3,7 +3,7 @@
 # /space/<folder>. Shallow, sparse, blobless clones: only the docs are fetched.
 # A repo's folder is swapped in whole, and only when its commit changed.
 # Each repo also gets a #repo page, /space/Repositories/<folder>.md, with its
-# url, branch and last commit.
+# url, branch and last commit (rendered as cards by Library/Config.md).
 # Removing a repo from the list leaves its folder and page behind: delete them by hand.
 set -uo pipefail
 trap 'exit 0' TERM INT
@@ -63,10 +63,13 @@ sync_repo() {
 }
 
 while true; do
-  # the space's front page is managed in git too (replaced only when it differs)
-  for f in index.md; do
-    if [[ ! -f /space/$f || "$(</space/$f)" != "$(</config/$f)" ]]; then
-      cp "/config/$f" "/space/.$f.new" && mv "/space/.$f.new" "/space/$f" &&
+  # the space's front page and config are managed in git too (replaced only when they differ).
+  # SilverBullet only runs Lua and styles from Library/; ConfigMap keys can't contain a slash.
+  for f in index.md Library/Config.md; do
+    key=${f##*/}
+    if [[ ! -f /space/$f || "$(</space/$f)" != "$(</config/$key)" ]]; then
+      mkdir -p "/space/$(dirname "$f")" &&
+        cp "/config/$key" "/space/.$key.new" && mv "/space/.$key.new" "/space/$f" &&
         echo "$f: published"
     fi
   done
