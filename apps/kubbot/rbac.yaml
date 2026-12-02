@@ -90,6 +90,29 @@ roleRef:
   kind: ClusterRole
   name: kubbot-policyreports
 ---
+# Cilium alerts: network policies whose Valid condition is False, which Cilium doesn't enforce
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubbot-ciliumpolicies
+rules:
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies", "ciliumclusterwidenetworkpolicies"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubbot-ciliumpolicies
+subjects:
+  - kind: ServiceAccount
+    name: kubbot
+    namespace: kubbot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubbot-ciliumpolicies
+---
 # Pods of every namespace (list + watch only; no pods/log or exec outside tekton-ci)
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
