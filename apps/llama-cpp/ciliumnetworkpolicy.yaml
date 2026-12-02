@@ -1,4 +1,7 @@
-# llama-cpp is NOT publicly exposed — only oauth2-proxy (and gatus) may reach it.
+# llama-cpp has no egress at all (not even DNS) and no clients yet: only `kubectl port-forward`,
+# which enters through the kubelet, reaches it. Callers get an explicit ingress rule here.
+# "- {}" is a rule that allows nothing, which puts the direction in default deny (Cilium's
+# deny-all example). Empty lists don't: Cilium rejects such a policy as invalid and enforces nothing.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -11,60 +14,27 @@ spec:
     matchLabels:
       app.kubernetes.io/name: llama-cpp
   ingress:
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: oauth2-proxy
-    - fromEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: gatus
-    # norish calls the OpenAI-compatible API directly (server-to-server, no auth proxy)
-    - fromEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: norish
-            app.kubernetes.io/name: norish
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
+    - {}
   egress:
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: kube-system
-            k8s-app: kube-dns
-      toPorts:
-        - ports:
-            - port: "53"
-              protocol: UDP
-            - port: "53"
-              protocol: TCP
-    # HuggingFace model download
-    - toEntities:
-        - world
-      toPorts:
-        - ports:
-            - port: "443"
-              protocol: TCP
+    - {}
 ---
-# oauth2-proxy is the public entry point (gateway → :4180), authenticates against
-# pocket-id (auth.casasulgorgo.net) and proxies to llama-cpp.
+# The model download Job is the only pod here that reaches the internet: Hugging Face, which
+# redirects to its CDN under hf.co (e.g. us.aws.cdn.hf.co: "**." matches several labels, "*." only one).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: oauth2-proxy
+  name: llama-model-download
   namespace: llama-cpp
   labels:
     app.kubernetes.io/part-of: llama-cpp
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: oauth2-proxy
+      app.kubernetes.io/name: llama-model-download
   ingress:
-    - fromEntities:
-        - ingress
-    - fromEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: gatus
+    - {}
   egress:
+    # DNS through the Cilium proxy so toFQDNs can learn the Hugging Face IPs
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: kube-system
@@ -75,19 +45,12 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
-    # upstream + pocket-id OIDC reached via the gateway hairpin (both in-cluster)
-    - toEntities:
-        - cluster
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
-            - port: "443"
-              protocol: TCP
-    # auth.casasulgorgo.net resolves to the gateway LB IP (world-classified) + any
-    # external OIDC fetch
-    - toEntities:
-        - world
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: huggingface.co
+        - matchPattern: "**.hf.co"
       toPorts:
         - ports:
             - port: "443"

@@ -7,6 +7,7 @@ metadata:
     app.kubernetes.io/part-of: llama-cpp
 spec:
   replicas: 1
+  # RWO models volume
   strategy:
     type: Recreate
   selector:
@@ -18,50 +19,75 @@ spec:
         app.kubernetes.io/name: llama-cpp
         app.kubernetes.io/part-of: llama-cpp
     spec:
-      # CPU-only inference: pin to the i3-7100U (most capable node)
+      # CPU-only inference: nuc-102 (i3-7100U) is the only node with AVX2
       nodeSelector:
         kubernetes.io/hostname: nuc-102
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # the model comes from the llama-model-download Job, which renames it into place once verified
+        - name: wait-for-model
+          image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
+          command: ["/bin/sh", "-c", "until [ -f /models/Qwen3.5-0.8B-Q4_K_M.gguf ]; do echo waiting for the model; sleep 10; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
       containers:
         - name: llama-cpp
-          image: ghcr.io/ggml-org/llama.cpp:server-b5350
+          image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           args:
-            # Tiny instruct model, auto-downloaded from HuggingFace on first start
-            # (cached to the PVC via LLAMA_CACHE). Swap the repo to try others, e.g.
-            # ggml-org/gemma-3-1b-it-GGUF or bartowski/Llama-3.2-1B-Instruct-GGUF.
-            - -hf
-            - bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M
+            - -m
+            - /models/Qwen3.5-0.8B-Q4_K_M.gguf
             - --host
             - 0.0.0.0
             - --port
             - "8080"
             - -c
             - "4096"
+            # one request at a time gets the whole context
+            - -np
+            - "1"
+            # 2 physical cores; the hyperthreads stay free for the other pods on nuc-102
             - -t
-            - "4"
-          env:
-            - name: LLAMA_CACHE
-              value: /models
+            - "2"
+            - --reasoning
+            - "off"
+            # unloads the model (RAM, KV cache) when idle; the next request reloads it.
+            # /health doesn't count as activity, so the probes don't keep it awake.
+            - --sleep-idle-seconds
+            - "900"
+            - --no-webui
           ports:
             - containerPort: 8080
               name: http
-          # First start downloads the model — give it generous startup time
           startupProbe:
             httpGet:
               path: /health
               port: http
-            periodSeconds: 10
+            periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
             httpGet:
@@ -72,18 +98,17 @@ spec:
             httpGet:
               path: /health
               port: http
-            initialDelaySeconds: 30
             periodSeconds: 30
           resources:
             requests:
-              cpu: 500m
-              memory: 2Gi
+              cpu: 250m
+              memory: 1Gi
             limits:
-              cpu: "4"
-              memory: 4Gi
+              memory: 2Gi
           volumeMounts:
             - name: models
               mountPath: /models
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -91,4 +116,5 @@ spec:
           persistentVolumeClaim:
             claimName: llama-models
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 64Mi

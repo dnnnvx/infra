@@ -1,0 +1,84 @@
+# Downloads the GGUF into the models PVC and checks its SHA-256, so llama-cpp itself needs no egress.
+# Idempotent: a file that already matches is kept. To change model, edit MODEL_* here and the -m arg
+# in deployment.yaml; force recreates the Job, since a Job's pod template is immutable.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llama-model-download
+  namespace: llama-cpp
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+  labels:
+    app.kubernetes.io/part-of: llama-cpp
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llama-model-download
+        app.kubernetes.io/part-of: llama-cpp
+    spec:
+      restartPolicy: OnFailure
+      # RWO volume shared with llama-cpp: both pods must run on its node
+      nodeSelector:
+        kubernetes.io/hostname: nuc-102
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: download
+          # same image as the server: it ships curl and sha256sum
+          image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
+          command: ["/bin/sh", "-euc"]
+          args:
+            - |
+              file="/models/$MODEL_FILE"
+              if [ -f "$file" ] && echo "$MODEL_SHA256  $file" | sha256sum -c --quiet -; then
+                echo "$MODEL_FILE already present"
+                exit 0
+              fi
+              curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$file.part" \
+                "https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REVISION/$MODEL_FILE"
+              echo "$MODEL_SHA256  $file.part" | sha256sum -c -
+              # rename only after the check: llama-cpp's init container waits for the final name
+              mv "$file.part" "$file"
+          env:
+            - name: MODEL_REPO
+              value: unsloth/Qwen3.5-0.8B-GGUF
+            - name: MODEL_REVISION
+              value: 6ab461498e2023f6e3c1baea90a8f0fe38ab64d0
+            - name: MODEL_FILE
+              value: Qwen3.5-0.8B-Q4_K_M.gguf
+            - name: MODEL_SHA256
+              value: bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llama-models
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

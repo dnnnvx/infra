@@ -4,10 +4,7 @@ resources:
   - namespace.yaml
   - resourcequota.yaml
   - pvc.yaml
+  - model-download-job.yaml
   - deployment.yaml
   - service.yaml
-  - oauth2-proxy-deployment.yaml
-  - oauth2-proxy-service.yaml
   - ciliumnetworkpolicy.yaml
-  - httproute.yaml
-  - oauth2-proxy-secret.yaml

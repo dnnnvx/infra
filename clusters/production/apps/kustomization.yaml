@@ -21,4 +21,4 @@ resources:
   - kubbot.yaml
   - radicle.yaml
   - birdnet-go.yaml
-  # - llama-cpp.yaml
+  - llama-cpp.yaml
