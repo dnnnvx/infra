@@ -79,6 +79,11 @@ spec:
             # /health doesn't count as activity, so the probes don't keep it awake.
             - --sleep-idle-seconds
             - "900"
+            # The prompt cache defaults to 8 GiB of RAM and fills the 2Gi limit after ~15 different
+            # prompts; the kernel then evicts the mmapped weights and generation crawls, re-reading
+            # them from the HDD. Each question has its own sources, so the cache saves little.
+            - --cache-ram
+            - "0"
             - --no-webui
           ports:
             - containerPort: 8080
