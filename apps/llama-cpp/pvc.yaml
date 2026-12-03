@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: llama-models
+  name: llama-models-scratch
   namespace: llama-cpp
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
@@ -10,7 +10,9 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: piraeus
+  # One replica: the models can always be downloaded again, so a second copy only costs disk and
+  # write speed. nuc-102 has no Piraeus pool, so it reads the volume over the switch either way.
+  storageClassName: piraeus-scratch
   resources:
     requests:
       storage: 5Gi
