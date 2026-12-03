@@ -25,6 +25,8 @@ spec:
     crds: CreateReplace
   upgrade:
     crds: CreateReplace
+    remediation:
+      retries: 3
   valuesFrom:
     - kind: ConfigMap
       name: kyverno-values
