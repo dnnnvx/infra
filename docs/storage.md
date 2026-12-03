@@ -33,6 +33,29 @@ The node labels are set by Tofu via the Talos machine config.
 `satellite-heap.yaml` caps the satellite JVM on the control plane (diskless tie-breaker) at `-Xmx256m`;
 the image default is `-Xmx2G`.
 
+## DRBD tuning
+
+`linstor-cluster.yaml` sets DRBD options for every volume. They favour availability over write latency:
+
+- **`ko-count: 20`** drops a peer that doesn't finish one write within 20 × 6 s = 2 min (default
+  7 × 6 s = 42 s). Writes wait that long during a stall instead of the peer being dropped.
+- **`c-min-rate: 4096`** (KiB/s) is the resync floor when DRBD sees other I/O on the disk. With the default
+  (250) a 5 GiB volume took almost 6 hours to resync, and a pod can't start on a node whose copy is still syncing.
+
+Why, from the 2026-12-02 incident: nuc-103's SSD stalled for ~42 s while CI and several rollouts ran on it.
+Three volumes disconnected, Piraeus' ha-controller evicted their pods (pocket-id, radicle, birdnet-go), and
+birdnet-go's volume needed a full resync before its new pod could mount it. Flux reported the Deployment
+`InProgress` for the whole resync, then it recovered without restarts.
+
+To see what a volume really runs with (defaults included), from the satellite on its node:
+
+```bash
+kubectl -n piraeus-datastore exec <linstor-satellite pod> -- drbdsetup show --show-defaults <pvc-…>
+```
+
+The audit log shows `ha-controller` creating `eviction`s, and `talosctl dmesg` the DRBD state changes
+(`Remote failed to finish a request within …`, `Began resync … (will sync N KB)`).
+
 ## Useful LINSTOR commands
 
 ```bash

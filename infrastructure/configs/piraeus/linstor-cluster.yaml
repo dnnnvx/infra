@@ -4,9 +4,10 @@ metadata:
   name: linstorcluster
   namespace: piraeus-datastore
 spec:
-  # Both values match what the cluster already runs, so applying these is a
-  # no-op today — they are pinned so a future Piraeus/LINSTOR upgrade can't
-  # silently change them.
+  # Controller-level properties apply to every DRBD resource. The first two match
+  # what the cluster already ran; they are pinned so a future Piraeus/LINSTOR
+  # upgrade can't silently change them. The last two trade write latency for
+  # availability (docs/storage.md#drbd-tuning).
   properties:
     # Volumes are created with placementCount 2 (see storage-class.yaml). With
     # quorum=majority a 2-member volume needs *both* members, so losing one node
@@ -28,6 +29,19 @@ spec:
     # the failure mode we rely on.
     - name: DrbdOptions/Resource/on-no-quorum
       value: suspend-io
+    # A peer that doesn't finish one write within ko-count × timeout (default 7 × 6s = 42s)
+    # is dropped. On 2026-12-02 a busy SSD on nuc-103 stalled for ~42s: three volumes
+    # disconnected, ha-controller evicted their pods, and a full resync followed. 20 × 6s
+    # tolerates a 2-minute stall; the cost is that writes wait that long before a stuck
+    # (but alive) peer is dropped. A dead peer is still detected by ping within seconds.
+    - name: DrbdOptions/Net/ko-count
+      value: "20"
+    # Resync floor in KiB/s when the controller sees other I/O. DRBD 9.3's default (250)
+    # made a 5 GiB resync take 5h47m, and the pod waiting for that volume couldn't start
+    # until it finished. 4096 (newer drbd-utils' documented default) does it in ~21 min.
+    # It's per resource, so several resyncs at once add up.
+    - name: DrbdOptions/PeerDevice/c-min-rate
+      value: "4096"
   # Only serves ReadWriteMany volumes, and nothing uses them. Re-enable before creating an RWX PVC.
   nfsServer:
     enabled: false
