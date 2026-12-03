@@ -1,8 +1,10 @@
 # Added to every Flux Kustomization by kustomization.yaml: keep at most 3 old ReplicaSets /
 # ControllerRevisions per workload (Kubernetes default 10) and 3 Helm release Secrets per
 # HelmRelease (helm-controller default 5). Kustomize matches target kinds exactly, hence one
-# entry per kind. This replaces spec.patches (and every HelmRelease's spec.postRenderers), so
-# extend this file instead of setting those fields elsewhere.
+# entry per kind. Every HelmRelease also gets upgrade retries: without them one slow rollout
+# stalls the release for good (RetriesExceeded) and the infrastructure health check then blocks
+# every app. This replaces spec.patches (and every HelmRelease's spec.postRenderers), so extend
+# this file instead of setting those fields elsewhere.
 - op: add
   path: /spec/patches
   value:
@@ -28,3 +30,15 @@
                     patch: '[{"op": "add", "path": "/spec/revisionHistoryLimit", "value": 3}]'
                   - target: {kind: DaemonSet}
                     patch: '[{"op": "add", "path": "/spec/revisionHistoryLimit", "value": 3}]'
+    # Strategic merge, not a JSON patch: most HelmReleases have no spec.upgrade to add into, and
+    # a merge keeps fields that are set (kyverno's crds). The name is ignored: target selects.
+    - target: {kind: HelmRelease}
+      patch: |
+        apiVersion: helm.toolkit.fluxcd.io/v2
+        kind: HelmRelease
+        metadata:
+          name: all
+        spec:
+          upgrade:
+            remediation:
+              retries: 3
