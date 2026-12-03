@@ -34,7 +34,7 @@ spec:
         # the model comes from the llama-model-download Job, which renames it into place once verified
         - name: wait-for-model
           image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
-          command: ["/bin/sh", "-c", "until [ -f /models/Qwen3.5-2B-Q4_K_M.gguf ]; do echo waiting for the model; sleep 10; done"]
+          command: ["/bin/sh", "-c", "until [ -f /models/Qwen3.5-0.8B-Q4_K_M.gguf ]; do echo waiting for the model; sleep 10; done"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -60,7 +60,7 @@ spec:
               drop: ["ALL"]
           args:
             - -m
-            - /models/Qwen3.5-2B-Q4_K_M.gguf
+            - /models/Qwen3.5-0.8B-Q4_K_M.gguf
             - --host
             - 0.0.0.0
             - --port
@@ -104,14 +104,12 @@ spec:
               path: /health
               port: http
             periodSeconds: 30
-          # Qwen3.5-2B: 1.2 GiB of mmapped weights plus KV cache and compute buffers. The weights must
-          # stay in the page cache charged to this pod, or generation re-reads them from the HDD.
           resources:
             requests:
               cpu: 250m
-              memory: 2Gi
+              memory: 1Gi
             limits:
-              memory: 3Gi
+              memory: 2Gi
           volumeMounts:
             - name: models
               mountPath: /models
