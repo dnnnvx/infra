@@ -6,6 +6,8 @@ metadata:
   annotations:
     checkov.io/skip1: CKV_K8S_14=registry, tag and digest come from the kustomization images entry (Flux image automation)
     checkov.io/skip2: CKV_K8S_38=kubsage reads pods, logs and events and artifluxync its GitRepository through the API (read-only, see rbac.yaml)
+    checkov.io/skip3: CKV_K8S_9=artifluxync sidecar has no readiness probe on purpose, a Flux outage must not take kubsage out of the Service
+    checkov.io/skip4: CKV_K8S_8=artifluxync is a poll loop with no endpoint to probe; failures are logged per source and retried next interval
 spec:
   # One worker and an in-memory queue (src/service.rs): a second replica would only split the
   # queue, and llama-server answers one request at a time anyway.
