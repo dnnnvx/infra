@@ -10,7 +10,7 @@ resources:
   - ciliumnetworkpolicy.yaml
   - httproute.yaml
 configMapGenerator:
-  - name: artifluxync
+  - name: artifluxync-config
     namespace: silverbullet
     files:
       - artifluxync.toml
