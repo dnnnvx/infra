@@ -50,6 +50,12 @@ module "github" {
       has_wiki     = true
       ci_webhook   = true
     }
+    # Built and released on GitHub Actions to ghcr (not the homelab CI): no ci_webhook
+    artifluxync = {
+      visibility  = "public"
+      description = "Sidecar mirroring paths of Flux GitRepository artifacts into a local folder"
+      topics      = ["fluxcd", "gitops", "kubernetes", "rust", "sidecar"]
+    }
     kubbot = {
       visibility  = "public"
       description = "A Matrix bot for the homelab (flux, kyverno, tekton, k8s)"
