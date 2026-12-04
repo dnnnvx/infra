@@ -19,4 +19,9 @@ configMapGenerator:
     files:
       - docs-space/index.md
       - docs-space/Config.md
-      - docs-space/repo-infra.md
+  # One #repo page per synced repo (Repositories/<repo>), mounted as a folder
+  - name: docs-repositories
+    namespace: silverbullet
+    files:
+      - docs-space/repositories/infra.md
+      - docs-space/repositories/artifluxync.md

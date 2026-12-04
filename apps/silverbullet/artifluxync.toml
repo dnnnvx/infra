@@ -14,3 +14,9 @@ namespace = "silverbullet"
 gitrepository = "infra"
 include = ["docs"]
 dest = "infra"
+
+[[source]]
+namespace = "silverbullet"
+gitrepository = "artifluxync"
+include = ["docs"]
+dest = "artifluxync"

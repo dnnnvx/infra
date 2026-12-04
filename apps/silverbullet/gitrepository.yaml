@@ -1,4 +1,4 @@
-# infra's docs/ for the docs space, read by the artifluxync sidecar (deployment.yaml).
+# Each repo's docs/ for the docs space, read by the artifluxync sidecar (deployment.yaml).
 # Here rather than in flux-system, so the sidecar's Role (rbac.yaml) grants nothing there.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
@@ -13,6 +13,22 @@ spec:
   ref:
     branch: main
   # The artifact holds only docs/: a smaller download, and less untrusted content to unpack
+  ignore: |
+    /*
+    !/docs/
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: artifluxync
+  namespace: silverbullet
+  labels:
+    app.kubernetes.io/part-of: silverbullet
+spec:
+  interval: 5m
+  url: https://github.com/dnnnvx/artifluxync
+  ref:
+    branch: main
   ignore: |
     /*
     !/docs/

@@ -20,7 +20,7 @@ rules:
   # get only: with resourceNames, list and watch would not be limited to these names
   - apiGroups: ["source.toolkit.fluxcd.io"]
     resources: ["gitrepositories"]
-    resourceNames: ["infra"]
+    resourceNames: ["infra", "artifluxync"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

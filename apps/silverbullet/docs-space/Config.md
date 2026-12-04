@@ -28,7 +28,7 @@ function docs.home(repo, pages)
 end
 
 -- One entry per synced repo: its pages, landing page, and the #repo object
--- in Repositories/<repo> (url, branch), static in git (docs-space/repo-<repo>.md).
+-- in Repositories/<repo> (url, branch), static in git (docs-space/repositories/<repo>.md).
 function docs.repos()
   local meta = {}
   for _, m in ipairs(query[[from m = index.tag "repo" select m]]) do

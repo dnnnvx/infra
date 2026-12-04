@@ -68,9 +68,10 @@ spec:
               mountPath: /data/spaces/docs/Library/Config.md
               subPath: Config.md
               readOnly: true
-            - name: docs-space
-              mountPath: /data/spaces/docs/Repositories/infra.md
-              subPath: repo-infra.md
+            # A folder mount, unlike the two above: adding a repo page needs no change here, and
+            # updates arrive without a restart (kubelet flips the volume's ..data symlink).
+            - name: docs-repositories
+              mountPath: /data/spaces/docs/Repositories
               readOnly: true
           livenessProbe:
             httpGet:
@@ -126,6 +127,9 @@ spec:
         - name: docs-space
           configMap:
             name: docs-space
+        - name: docs-repositories
+          configMap:
+            name: docs-repositories
         # What automountServiceAccountToken would mount, for the artifluxync container only:
         # a short-lived token (rotated by the kubelet, re-read by the kube client), the
         # cluster CA and the namespace.
