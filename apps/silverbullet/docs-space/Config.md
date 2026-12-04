@@ -1,19 +1,24 @@
-Docs space configuration. Managed in git (infra: apps/silverbullet/docs-sync/Config.md) and copied to Library/Config by docs-sync: edit it there.
+Docs space configuration. Managed in git (infra: apps/silverbullet/docs-space/Config.md) and mounted here read-only: edit it there.
 
 ```space-lua
 -- priority: 100
 -- Every top-level folder is one synced repo; its landing page is the first of
--- docs.homes that exists, else its first page in name order.
+-- docs.homes that exists, directly in the folder or in its docs/ (artifluxync keeps
+-- repo paths, so infra's docs/ lands in infra/docs/), else its first page in name order.
 docs = docs or {}
 docs.homes = { "index", "README", "SUMMARY", "introduction", "overview" }
 -- top-level folders that aren't repos (SilverBullet's own pages, repo metadata)
 docs.exclude = { Library = true, Repositories = true }
+docs.prefixes = { "", "docs/" }
 
 function docs.home(repo, pages)
   local names = {}
   for _, p in ipairs(pages) do names[p.name] = true end
-  for _, h in ipairs(docs.homes) do
-    if names[repo .. "/" .. h] then return repo .. "/" .. h end
+  for _, prefix in ipairs(docs.prefixes) do
+    for _, h in ipairs(docs.homes) do
+      local name = repo .. "/" .. prefix .. h
+      if names[name] then return name end
+    end
   end
   local first
   for _, p in ipairs(pages) do
@@ -23,7 +28,7 @@ function docs.home(repo, pages)
 end
 
 -- One entry per synced repo: its pages, landing page, and the #repo object
--- docs-sync writes to Repositories/<repo> (url, branch, commit, date, subject).
+-- in Repositories/<repo> (url, branch), static in git (docs-space/repo-<repo>.md).
 function docs.repos()
   local meta = {}
   for _, m in ipairs(query[[from m = index.tag "repo" select m]]) do

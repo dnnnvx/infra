@@ -26,9 +26,15 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
+    # artifluxync: reads its GitRepositories (rbac.yaml) and downloads their artifacts.
+    # No internet: source-controller does the git fetch.
     - toEntities:
-        - world
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: flux-system
+            app: source-controller
       toPorts:
         - ports:
-            - port: "443"
+            - port: "9090"
               protocol: TCP

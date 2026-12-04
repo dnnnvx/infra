@@ -1,0 +1,40 @@
+# artifluxync sidecar: reads the status.artifact of the GitRepositories in artifluxync.toml,
+# nothing else. Only its container mounts the token (deployment.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: artifluxync
+  namespace: silverbullet
+  labels:
+    app.kubernetes.io/part-of: silverbullet
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: artifluxync
+  namespace: silverbullet
+  labels:
+    app.kubernetes.io/part-of: silverbullet
+rules:
+  # get only: with resourceNames, list and watch would not be limited to these names
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories"]
+    resourceNames: ["infra"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: artifluxync
+  namespace: silverbullet
+  labels:
+    app.kubernetes.io/part-of: silverbullet
+subjects:
+  - kind: ServiceAccount
+    name: artifluxync
+    namespace: silverbullet
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: artifluxync

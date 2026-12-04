@@ -1,0 +1,16 @@
+# artifluxync sidecar (github.com/dnnnvx/artifluxync): one folder per repo in the docs space,
+# /data/spaces/docs/<dest>, with the repo's paths kept (infra/docs/...).
+root = "/space"
+interval_secs = 60
+
+# The artifact holds only docs/ (gitrepository.yaml spec.ignore), far below the defaults.
+# Worst case in memory: download + unpacked archive + kept files ≈ 144 MiB, under the 256Mi limit.
+[limits]
+max_download_bytes = 16777216 # 16 MiB
+max_archive_bytes = 67108864  # 64 MiB
+
+[[source]]
+namespace = "silverbullet"
+gitrepository = "infra"
+include = ["docs"]
+dest = "infra"

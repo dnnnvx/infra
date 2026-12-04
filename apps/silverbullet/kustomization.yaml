@@ -3,15 +3,20 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - pvc.yaml
+  - rbac.yaml
+  - gitrepository.yaml
   - deployment.yaml
   - service.yaml
   - ciliumnetworkpolicy.yaml
   - httproute.yaml
 configMapGenerator:
-  - name: docs-sync
+  - name: artifluxync
     namespace: silverbullet
     files:
-      - docs-sync/sync.sh
-      - docs-sync/repos
-      - docs-sync/index.md
-      - docs-sync/Config.md
+      - artifluxync.toml
+  - name: docs-space
+    namespace: silverbullet
+    files:
+      - docs-space/index.md
+      - docs-space/Config.md
+      - docs-space/repo-infra.md
