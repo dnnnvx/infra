@@ -72,7 +72,7 @@ spec:
             - port: "9292"
               protocol: TCP
 ---
-# Artifact downloads by artifluxync sidecars (apps/silverbullet). Flux's own allow-egress
+# Artifact downloads by artifluxync sidecars (apps/silverbullet, apps/kubsage). Flux's own allow-egress
 # NetworkPolicy (networkPolicy: true) admits ingress from flux-system only; Cilium adds this
 # allow on top of it.
 apiVersion: cilium.io/v2
@@ -89,6 +89,9 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: silverbullet
             app.kubernetes.io/name: silverbullet
+        - matchLabels:
+            io.kubernetes.pod.namespace: kubsage
+            app.kubernetes.io/name: kubsage
       toPorts:
         - ports:
             - port: "9090"

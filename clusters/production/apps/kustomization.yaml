@@ -19,6 +19,7 @@ resources:
   - marcods.yaml
   - tuwunel.yaml
   - kubbot.yaml
+  - kubsage.yaml
   - radicle.yaml
   - birdnet-go.yaml
   - llama-cpp.yaml

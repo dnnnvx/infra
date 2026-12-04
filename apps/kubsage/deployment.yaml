@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubsage
+  namespace: kubsage
+  annotations:
+    checkov.io/skip1: CKV_K8S_14=registry, tag and digest come from the kustomization images entry (Flux image automation)
+    checkov.io/skip2: CKV_K8S_38=kubsage reads pods, logs and events and artifluxync its GitRepository through the API (read-only, see rbac.yaml)
+spec:
+  # One worker and an in-memory queue (src/service.rs): a second replica would only split the
+  # queue, and llama-server answers one request at a time anyway.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kubsage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kubsage
+    spec:
+      serviceAccountName: kubsage
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kubsage
+          # Registry + tag are set by the kustomization (Flux image automation)
+          image: kubsage
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: KUBSAGE_LLAMA_URL
+              value: http://llama-cpp.llama-cpp.svc.cluster.local:8080
+            # Published by the artifluxync sidecar; until then /ask answers unavailable
+            - name: KUBSAGE_DOCS
+              value: /docs/infra
+          # Not tied to llama-server or the docs: a restart wouldn't bring either back
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: docs
+              mountPath: /docs
+              readOnly: true
+            # SQLite may spill temporary files while building the keyword index
+            - name: tmp
+              mountPath: /tmp
+        - name: artifluxync
+          # cosign-signed by its release workflow; Renovate bumps tag and digest together
+          image: ghcr.io/dnnnvx/artifluxync:v0.1.0@sha256:bd21454ccb32954420b0678451027b7a20a5e0a10da7a3bc454146786b8b0d4c
+          env:
+            - name: ARTIFLUXYNC_CONFIG
+              value: /config/artifluxync.toml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: artifluxync-config
+              mountPath: /config
+              readOnly: true
+            - name: docs
+              mountPath: /docs
+      volumes:
+        # Rebuilt from git on every start: nothing to keep
+        - name: docs
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: artifluxync-config
+          configMap:
+            name: artifluxync-config

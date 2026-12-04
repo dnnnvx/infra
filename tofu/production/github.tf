@@ -63,6 +63,12 @@ module "github" {
       topics      = ["alerting", "alerts", "bot", "chat", "ci", "cicd", "fluxcd", "kyverno", "matrix", "tekton"]
       ci_webhook  = true
     }
+    kubsage = {
+      visibility  = "public"
+      description = "Explains homelab alerts from the cluster's evidence with a small local LLM"
+      topics      = ["kubernetes", "llm", "rag", "rust", "sre"]
+      ci_webhook  = true
+    }
     marcods = {
       description = "Portfolio / website"
       visibility  = "private"

@@ -1,0 +1,16 @@
+# artifluxync sidecar (github.com/dnnnvx/artifluxync): publishes infra's docs/ as
+# /docs/infra/docs/*.md plus /docs/infra/.revision, which kubsage polls to reload (KUBSAGE_DOCS).
+root = "/docs"
+interval_secs = 60
+
+# The artifact holds only docs/ (gitrepository.yaml spec.ignore), far below the defaults.
+# Worst case in memory: download + unpacked archive + kept files ≈ 144 MiB, under the 256Mi limit.
+[limits]
+max_download_bytes = 16777216 # 16 MiB
+max_archive_bytes = 67108864  # 64 MiB
+
+[[source]]
+namespace = "kubsage"
+gitrepository = "infra"
+include = ["docs"]
+dest = "infra"

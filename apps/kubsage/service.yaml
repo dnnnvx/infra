@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubsage
+  namespace: kubsage
+spec:
+  selector:
+    app.kubernetes.io/name: kubsage
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

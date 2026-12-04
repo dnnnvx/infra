@@ -1,0 +1,61 @@
+# One ServiceAccount for both containers: a pod can't give its containers different identities.
+# kubsage reads the evidence; artifluxync reads its GitRepository. Each container can do both,
+# but neither right reaches Secrets, ConfigMaps, exec or any write.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubsage
+  namespace: kubsage
+---
+# Exactly the calls in kubsage's src/collect.rs. Add a rule only with the code that needs it:
+# every resource granted is readable in full by a compromised kubsage, fields included.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubsage-evidence
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubsage-evidence
+subjects:
+  - kind: ServiceAccount
+    name: kubsage
+    namespace: kubsage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubsage-evidence
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: artifluxync
+  namespace: kubsage
+rules:
+  # get only: with resourceNames, list and watch would not be limited to these names
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories"]
+    resourceNames: ["infra"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: artifluxync
+  namespace: kubsage
+subjects:
+  - kind: ServiceAccount
+    name: kubsage
+    namespace: kubsage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: artifluxync

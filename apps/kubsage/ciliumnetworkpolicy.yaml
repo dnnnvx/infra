@@ -1,0 +1,51 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kubsage
+  namespace: kubsage
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: kubsage
+  # Only kubbot asks (task 13 opens its egress); the API has no authentication of its own.
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kubbot
+            app.kubernetes.io/name: kubbot
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  # No internet: llama-server answers, source-controller does the git fetch.
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # kubsage reads pods, logs and events; artifluxync its GitRepository (rbac.yaml)
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: llama-cpp
+            app.kubernetes.io/name: llama-cpp
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # artifluxync downloads the docs artifact
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: flux-system
+            app: source-controller
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
