@@ -240,6 +240,20 @@ spec:
         fi
         # Avoid dollar-brace syntax here: Flux post-build substitution would eat it
         root="$(pwd)"
+        # vulnix reads NVD's feeds from the in-cluster mirror (infrastructure/configs/nvd-mirror, refreshed
+        # every 6 h), not nvd.nist.gov. A stale mirror would make it miss newer CVEs without any error, so
+        # fail loudly instead: the CronJob uploads the modified feed only when it changed, and NVD changes
+        # it every ~2 h, so its upload time says whether the mirror is alive.
+        mirror=http://rustfs.rustfs.svc.cluster.local:9000/nvd-mirror
+        modified="$(curl -fsSI "$mirror/nvdcve-2.0-modified.json.gz" | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tr -d '\r')"
+        if [ -z "$modified" ]; then
+          echo "NVD mirror unreachable at $mirror: check the nvd-mirror CronJob and RustFS" >&2
+          exit 1
+        fi
+        if [ $(( $(date +%s) - $(date -d "$modified" +%s) )) -gt 259200 ]; then
+          echo "NVD mirror is stale (modified feed uploaded $modified, over 3 days ago): check the nvd-mirror CronJob" >&2
+          exit 1
+        fi
         for entry in $(params.images); do
           name="$(echo "$entry" | cut -d, -f1)"
           attr="$(echo "$entry" | cut -d, -f2)"
@@ -259,12 +273,12 @@ spec:
           out="$(nix build --no-link --print-out-paths "$flake#$attr")"
           whitelist="$root/$dir/vulnix.toml"
           if [ -f "$whitelist" ]; then set -- --whitelist "$whitelist"; else set --; fi
-          # vulnix fetches the NVD feeds with a fixed 10 s read timeout and nvd.nist.gov is often slow:
-          # retry errors (any exit but 0/2). Feeds already downloaded stay in --cache-dir.
+          # vulnix fetches the feeds with a fixed 10 s read timeout: retry errors (any exit but 0/2).
+          # Feeds already downloaded stay in --cache-dir.
           for attempt in 1 2 3; do
             rc=0
             nix run --inputs-from "$flake" nixpkgs#vulnix -- --closure --json \
-              --cache-dir /tmp/vulnix "$@" "$out" > "/tmp/vulnix-$name.json" || rc=$?
+              --mirror "$mirror" --cache-dir /tmp/vulnix "$@" "$out" > "/tmp/vulnix-$name.json" || rc=$?
             case "$rc" in 0|2) break ;; esac
             echo "vulnix failed (exit $rc), attempt $attempt of 3" >&2
             [ "$attempt" = 3 ] || sleep $((attempt * 30))

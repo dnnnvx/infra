@@ -337,8 +337,9 @@ that a nixpkgs patch names (`CVE-<id>.patch`), where grype's CPE matching would 
 false positives and has no fix versions to go by. Without a `vulnix.toml` in the flake directory the result is
 only printed in the log. With one, any CVE not in it fails the run, so a repo opts in once its first reports are
 triaged: `vulnix -C -W vulnix.toml <image out path>` writes the current matches as a starting whitelist; give each
-entry a `comment` and an `until` date so exceptions expire. vulnix downloads the NVD feeds on every run (there's
-no cache volume yet), which adds a few minutes to the build.
+entry a `comment` and an `until` date so exceptions expire.
+
+vulnix reads NVD's CVE feeds from the RustFS bucket `nvd-mirror` (`--mirror`), not nvd.nist.gov: downloading several hundred MB of feeds over the uplink on every run took longer than the step's timeout. The CronJob in `infrastructure/configs/nvd-mirror` refreshes the bucket every 6 hours: it copies the `modified` feed and the last six yearly feeds, checks each against NVD's `.meta` SHA-256 (which covers the uncompressed JSON), and skips feeds whose `.meta` hasn't changed. Scans read the bucket anonymously; only the CronJob's tofu-generated `nvd-mirror-write` keys can write. A stale mirror would silently miss newer CVEs, so `scan-closure` fails when the mirror's `modified` feed was uploaded more than 3 days ago. A failing sync shows up as a `CrashLoopBackOff` alert from kubbot (`restartPolicy: OnFailure`). To refresh it by hand, run `kubectl -n nvd-mirror create job --from=cronjob/nvd-mirror nvd-mirror-manual` once Flux has applied the current CronJob.
 
 Exceptions to both grype scans go in `.grype-ignore` at the repository root, one per line:
 
