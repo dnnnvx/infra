@@ -46,6 +46,10 @@ spec:
                   value: us-east-1
                 - name: RCLONE_CONFIG_RUSTFS_FORCE_PATH_STYLE
                   value: "true"
+                # rclone otherwise tries CreateBucket before uploading; tofu owns the bucket, and the
+                # write user may only put objects in it
+                - name: RCLONE_CONFIG_RUSTFS_NO_CHECK_BUCKET
+                  value: "true"
               envFrom:
                 - secretRef:
                     name: nvd-mirror-write
