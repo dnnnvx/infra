@@ -7,9 +7,5 @@ terraform {
       # 0.x so it's pinned exactly, bump after reading the changelog
       version = "0.10.0"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.7"
-    }
   }
 }

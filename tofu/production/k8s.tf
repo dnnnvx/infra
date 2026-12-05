@@ -55,6 +55,9 @@ module "k8s" {
       data = merge(var.flux_substitutions, {
         github_webhook_secret = random_password.github_webhook.result
         flux_receiver_token   = random_password.flux_receiver.result
+        # nvd-mirror CronJob (infrastructure/configs/nvd-mirror/secret.yaml): writes the NVD feed mirror
+        nvd_mirror_access_key = local.rustfs_credentials["nvd-mirror-write"].AWS_ACCESS_KEY_ID
+        nvd_mirror_secret_key = local.rustfs_credentials["nvd-mirror-write"].AWS_SECRET_ACCESS_KEY
         }, {
         # base64 so the multi-line key substitutes on one line (git-ssh stringData, decoded by git-clone)
         for repo, key in tls_private_key.ci_clone :
@@ -74,12 +77,12 @@ module "k8s" {
       # Nix binary cache on RustFS: the build steps read, only the push-cache step writes
       name      = "nix-cache-read"
       namespace = "tekton-ci"
-      data      = module.rustfs.credentials["nix-cache-read"]
+      data      = local.rustfs_credentials["nix-cache-read"]
     },
     {
       name      = "nix-cache-write"
       namespace = "tekton-ci"
-      data      = module.rustfs.credentials["nix-cache-write"]
+      data      = local.rustfs_credentials["nix-cache-write"]
     },
     {
       name      = "cloudflare-api-token"

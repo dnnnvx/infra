@@ -85,6 +85,10 @@ or change the code to match.
 in-cluster Service from tofu-controller (`rustfs_endpoint` in `infrastructure/tofu/terraform.yaml`, plus
 `infrastructure/tofu/ciliumnetworkpolicy.yaml`). It doesn't exist yet on a fresh bootstrap, so apply without it
 first (`just tofu apply -exclude=module.rustfs`), then again once Flux has deployed RustFS.
+The clients' keys are generated outside the module (`tofu/production/rustfs.tf`), so the first apply still creates
+every bootstrap Secret: anything that depends on `module.rustfs` is skipped by `-exclude`, and all those Secrets
+are one resource, Flux's deploy key included. Clients that start before the second apply get "access denied"
+and retry.
 
 ## Applying node changes
 
