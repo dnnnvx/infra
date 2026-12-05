@@ -245,7 +245,8 @@ spec:
         # fail loudly instead: the CronJob uploads the modified feed only when it changed, and NVD changes
         # it every ~2 h, so its upload time says whether the mirror is alive.
         mirror=http://rustfs.rustfs.svc.cluster.local:9000/nvd-mirror
-        modified="$(curl -fsSI "$mirror/nvdcve-2.0-modified.json.gz" | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tr -d '\r')"
+        # curl prints the header itself: the nixos/nix image has no sed
+        modified="$(curl -fsS -I -o /dev/null -w '%header{last-modified}' "$mirror/nvdcve-2.0-modified.json.gz")"
         if [ -z "$modified" ]; then
           echo "NVD mirror unreachable at $mirror: check the nvd-mirror CronJob and RustFS" >&2
           exit 1
