@@ -1,0 +1,8 @@
+# Mirrors NVD's CVE feeds into the RustFS bucket nvd-mirror, so CI scans (vulnix --mirror) read them
+# in-cluster instead of downloading them on every run (docs/cicd.md).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvd-mirror
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

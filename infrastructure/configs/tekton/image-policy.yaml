@@ -32,6 +32,7 @@ spec:
             - tekton-pipelines-resolvers
             - tekton-chains
             - tekton-ci
+            - nvd-mirror
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]

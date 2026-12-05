@@ -1,0 +1,42 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nvd-mirror
+  namespace: nvd-mirror
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nvd-mirror
+  # "- {}" allows nothing, which puts ingress in default deny (an empty list would make the policy invalid)
+  ingress:
+    - {}
+  egress:
+    # DNS through the Cilium proxy so toFQDNs can learn nvd.nist.gov's IPs. Any name resolves (the resolver
+    # tries search-domain variants first, and a refused one can stop the lookup); connections stay limited below.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: nvd.nist.gov
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: rustfs
+            app.kubernetes.io/name: rustfs
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP

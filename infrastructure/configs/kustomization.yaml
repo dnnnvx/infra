@@ -7,3 +7,4 @@ resources:
   - piraeus
   - tekton
   - kyverno
+  - nvd-mirror
