@@ -79,6 +79,9 @@ spec:
     - name: build
       runAfter:
         - clone
+      # A cold run (new nixpkgs) downloads the scan tools' closures over the uplink in push-cache,
+      # about 50 min on top of the build; later runs get them from the Nix cache on RustFS
+      timeout: 2h
       taskRef:
         name: nix-build
       params:

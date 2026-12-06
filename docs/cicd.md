@@ -275,6 +275,8 @@ derivation, npm/crate tarballs, the app, the image layers) goes to the bucket `n
   The public key is in the Task's `trusted-public-keys`.
 - `push-cache` uploads every store path without a cache.nixos.org or our own signature, skipping `.drv`
   files, signed with `secret-key` on the upload.
+- Exception: the scan tools (sbomnix, vulnix, jq from each flake's nixpkgs) go up with their whole closures, although cache.nixos.org has them, because fetching them over the uplink took about 50 minutes. `push-cache` builds them before `scan-closure` runs, since it is the only step with the write key. The bucket has substituter `priority=10` (cache.nixos.org has 40), so Nix asks it first.
+- A cold run (a nixpkgs bump means new tool paths) still downloads the tools once. For that run the `build` task has a 2 h timeout and the PipelineRun 2 h 30 min (Tekton's default is 1 h for the whole run).
 - Best effort: `push-cache` has `onError: continue`, the credentials are optional, and `fallback = true`
   builds locally when a NAR is missing. A RustFS outage only makes the build slower.
 - Objects expire after 30 days (bucket lifecycle). Whatever is still needed gets rebuilt and pushed again.

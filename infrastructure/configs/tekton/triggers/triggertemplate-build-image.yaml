@@ -24,6 +24,9 @@ spec:
         labels:
           ci.casasulgorgo.net/project: $(tt.params.project)
       spec:
+        # Tekton's default is 1 h for the whole run; the build task alone may take 2 h (build-image.yaml)
+        timeouts:
+          pipeline: 2h30m
         pipelineRef:
           name: build-image
         params:

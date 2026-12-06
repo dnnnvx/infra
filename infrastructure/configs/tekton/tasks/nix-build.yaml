@@ -87,7 +87,8 @@ spec:
           max-jobs = 2
           cores = 2
           accept-flake-config = false
-          extra-substituters = s3://nix-cache?endpoint=http://rustfs.rustfs.svc.cluster.local:9000&region=us-east-1
+          # priority 10 (cache.nixos.org is 40): the scan tools are in both, and the LAN copy is faster
+          extra-substituters = s3://nix-cache?endpoint=http://rustfs.rustfs.svc.cluster.local:9000&region=us-east-1&priority=10
           extra-trusted-public-keys = nix-cache.casasulgorgo.net-1:HlVXAzlw48Zg2l70GCgBIVL+uKsZzpHmSbswgU6LHDg=
           fallback = true
       # Read-only cache credentials (tofu: module "rustfs"); push-cache swaps in the write ones.
@@ -213,6 +214,19 @@ spec:
           | grep -vE 'cache\.nixos\.org-1:|nix-cache\.casasulgorgo\.net-1:' \
           | cut -d' ' -f1 | cut -f1 | grep -v '\.drv$' \
           > /tmp/paths
+        # Exception: scan-closure's tools (from each flake's nixpkgs) with their whole closures, even
+        # though cache.nixos.org has them: fetching them over the uplink took longer than the task
+        # timeout. Built here, before the scan, because this is the only step with the write key.
+        root="$(pwd)"
+        for entry in $(params.images); do
+          dir="$(echo "$entry" | cut -d, -f3)"
+          flake="git+file://$root?shallow=1"
+          [ "$dir" != "." ] && flake="$flake&dir=$dir"
+          # A failure here only costs the next scan a slow download: still push the build outputs
+          tools="$(nix build --no-link --print-out-paths --inputs-from "$flake" \
+            nixpkgs#sbomnix nixpkgs#vulnix nixpkgs#jq)" || { echo "scan tools not cached" >&2; continue; }
+          echo "$tools" | xargs -r nix path-info --recursive >> /tmp/paths
+        done
         echo "Pushing $(wc -l < /tmp/paths) store paths to the Nix cache"
         # secret-key signs every narinfo on upload; nix copy skips paths the cache already has
         nix copy --stdin \
