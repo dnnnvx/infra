@@ -4,9 +4,7 @@ resources:
   - namespace.yaml
   - rbac.yaml
   - gitrepository.yaml
-  # Out until the first build is signed: Kyverno refuses a Deployment with the placeholder digest,
-  # and that dry-run failure would block the whole Kustomization, the CI Trigger included.
-  # - deployment.yaml
+  - deployment.yaml
   - service.yaml
   - ciliumnetworkpolicy.yaml
 configMapGenerator:
