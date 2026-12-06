@@ -181,6 +181,8 @@ spec:
     - name: push-cache
       # Best effort: a cache outage must not fail a run whose images are already pushed
       onError: continue
+      # The tool loop builds flake URLs from $(pwd), like the other steps
+      workingDir: $(workspaces.source.path)/$(params.subdirectory)
       env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom:
