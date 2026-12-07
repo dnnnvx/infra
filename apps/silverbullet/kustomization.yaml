@@ -25,3 +25,4 @@ configMapGenerator:
     files:
       - docs-space/repositories/infra.md
       - docs-space/repositories/artifluxync.md
+      - docs-space/repositories/kubsage.md

@@ -32,3 +32,19 @@ spec:
   ignore: |
     /*
     !/docs/
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: kubsage
+  namespace: silverbullet
+  labels:
+    app.kubernetes.io/part-of: silverbullet
+spec:
+  interval: 5m
+  url: https://github.com/dnnnvx/kubsage
+  ref:
+    branch: main
+  ignore: |
+    /*
+    !/docs/
