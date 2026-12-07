@@ -20,4 +20,4 @@ images:
   - name: kubsage
     newName: registry.local.casasulgorgo.net/kubsage/server
     newTag: production
-    digest: sha256:2ce80dea91ad4e15f10377a0c75139b349cfd31faaac33ae18ddc5ef207c93b3 # {"$imagepolicy": "flux-system:kubsage-server:digest"}
+    digest: sha256:0668f0c38f7bbd34f921e303b3f0349d57444d2dff917f26e5a2b191d37fafa4 # {"$imagepolicy": "flux-system:kubsage-server:digest"}
