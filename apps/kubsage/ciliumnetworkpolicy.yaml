@@ -7,7 +7,7 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: kubsage
-  # Only kubbot asks (task 13 opens its egress); the API has no authentication of its own.
+  # Only kubbot asks (!ask, !debug); the API has no authentication of its own.
   ingress:
     - fromEndpoints:
         - matchLabels:

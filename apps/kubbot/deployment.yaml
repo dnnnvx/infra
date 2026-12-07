@@ -69,6 +69,8 @@ spec:
               value: https://tekton.local.casasulgorgo.net
             - name: OPS_ROOM
               value: "!hcNOO-kFitB4fJ15jq8k5Ju5H56mGzLYXIIdbuhJvXM"
+            - name: KUBSAGE_URL
+              value: http://kubsage.kubsage.svc.cluster.local:8080
           volumeMounts:
             - name: data
               mountPath: /data

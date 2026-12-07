@@ -28,6 +28,15 @@ spec:
         - ports:
             - port: "8008"
               protocol: TCP
+    # !ask and !debug (KUBSAGE_URL); kubsage's ingress admits only kubbot
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kubsage
+            app.kubernetes.io/name: kubsage
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
     # !ci, !tofu and the CI alerts read the cluster (see rbac.yaml)
     - toEntities:
         - kube-apiserver
