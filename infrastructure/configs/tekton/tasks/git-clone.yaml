@@ -41,7 +41,7 @@ spec:
     # /etc/passwd has no uid 1000. So the network fetch runs as nobody into a scratch mirror,
     # and the checkout below runs as the pod user, so the workspace stays owned by uid 1000.
     - name: fetch
-      image: alpine/git:v2.54.1
+      image: alpine/git:v2.56.1
       securityContext:
         runAsUser: 65534
       volumeMounts:
@@ -72,7 +72,7 @@ spec:
         fi
         git fetch -q --depth 1 "$(params.url)" "+$(params.revision):refs/heads/ci"
     - name: clone
-      image: alpine/git:v2.54.1
+      image: alpine/git:v2.56.1
       volumeMounts:
         - name: mirror
           mountPath: /mirror

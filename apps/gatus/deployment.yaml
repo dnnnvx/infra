@@ -74,7 +74,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          image: ghcr.io/home-operations/gatus-sidecar:0.6.1
+          image: ghcr.io/home-operations/gatus-sidecar:0.6.2
           resources:
             requests:
               cpu: 5m
