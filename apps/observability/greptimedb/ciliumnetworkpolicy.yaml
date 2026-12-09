@@ -1,0 +1,16 @@
+# GreptimeDB calls nothing (local file storage, telemetry off) and has no clients yet. An empty rule
+# (`- {}`) puts the endpoint in default deny for that direction without allowing anything, so this
+# holds even if the clusterwide default deny changes. Clients get ingress rules as they are added.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: greptimedb
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: greptimedb-standalone
+  ingress:
+    - {}
+  egress:
+    - {}

@@ -1,0 +1,48 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: greptimedb
+  namespace: observability
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: greptimedb-standalone
+      version: 1.3.4
+      sourceRef:
+        kind: HelmRepository
+        name: greptime
+        namespace: observability
+      interval: 24h
+  valuesFrom:
+    - kind: ConfigMap
+      name: greptimedb-values
+      valuesKey: values.yaml
+  # The chart has no values for probes or token automount
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: greptimedb
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
+              - op: add
+                path: /spec/template/spec/containers/0/startupProbe
+                value:
+                  httpGet: {path: /health, port: http}
+                  periodSeconds: 5
+                  failureThreshold: 60
+              - op: add
+                path: /spec/template/spec/containers/0/readinessProbe
+                value:
+                  httpGet: {path: /health, port: http}
+                  periodSeconds: 10
+              - op: add
+                path: /spec/template/spec/containers/0/livenessProbe
+                value:
+                  httpGet: {path: /health, port: http}
+                  periodSeconds: 20
+                  failureThreshold: 3

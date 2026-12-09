@@ -1,0 +1,11 @@
+# Shared by the observability stack except the log agent, which needs hostPath (observability-agent)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  annotations:
+    # kept when the app is removed (deleting it would delete GreptimeDB's volume): delete by hand
+    kustomize.toolkit.fluxcd.io/prune: disabled
+  labels:
+    app.kubernetes.io/part-of: observability
+    pod-security.kubernetes.io/enforce: restricted

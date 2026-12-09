@@ -1,0 +1,53 @@
+fullnameOverride: greptimedb
+
+image:
+  tag: "v1.3.2@sha256:088c75184a30e2d544352f1a6a21115b40ab8600a28476d210d1bbd68f273b62"
+
+# Replaces the chart's whole config.toml. Logs go to stdout only: the default file dir is relative
+# to the working directory, which is on the read-only root filesystem.
+configToml: |
+  mode = 'standalone'
+  enable_telemetry = false
+
+  [storage]
+  type = 'File'
+
+  [logging]
+  dir = ''
+  append_stdout = true
+
+# One replica on piraeus-scratch: losing the data with the node is accepted (plan-observability.md)
+persistence:
+  enabled: true
+  storageClass: piraeus-scratch
+  size: 20Gi
+
+# greptimedb-users is SOPS-encrypted in secrets.yaml: one `user:mode=pbkdf2_sha256:…` line per client
+auth:
+  enabled: true
+  existingSecretName: greptimedb-users
+  fileName: passwd
+
+# The image runs as root and declares no user
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# Starting point, well under the ≥ 8 GB upstream suggests: measure and adjust (plan task 4)
+resources:
+  requests:
+    cpu: 200m
+    memory: 1Gi
+  limits:
+    memory: 2Gi

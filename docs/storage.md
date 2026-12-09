@@ -7,7 +7,7 @@ Piraeus provides distributed storage via LINSTOR + DRBD, backed by the Talos nod
 | Class          | Pool          | Replicas | Nodes         | Use case                        |
 |----------------|---------------|----------|---------------|---------------------------------|
 | `piraeus`      | `file-thin`   | 2        | nuc-103/104   | Default — replicated app data   |
-| `piraeus-scratch` | `file-thin` | 1      | nuc-103/104   | Throwaway — CI workspaces       |
+| `piraeus-scratch` | `file-thin` | 1      | nuc-103/104   | Throwaway — CI workspaces, RustFS, GreptimeDB |
 
 - **`piraeus`**: File-backed thin provisioning on the nodes' SATA SSDs. 2 replicas across nuc-103 and nuc-104 via DRBD. No LVM needed — LINSTOR creates sparse files under `/var/lib/linstor-pool/` on the OS disk. Good for databases, app state, anything that needs redundancy.
 - **`piraeus-hdd`** (LVM thin pool on nuc-102's HDD) was removed; `storage-pool-hdd.yaml` and
