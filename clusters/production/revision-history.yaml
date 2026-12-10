@@ -30,6 +30,21 @@
                     patch: '[{"op": "add", "path": "/spec/revisionHistoryLimit", "value": 3}]'
                   - target: {kind: DaemonSet}
                     patch: '[{"op": "add", "path": "/spec/revisionHistoryLimit", "value": 3}]'
+                  # GreptimeDB's chart has no values for probes or token automount (apps/observability)
+                  - target: {kind: StatefulSet, name: greptimedb, labelSelector: app.kubernetes.io/name=greptimedb-standalone}
+                    patch: |
+                      - op: add
+                        path: /spec/template/spec/automountServiceAccountToken
+                        value: false
+                      - op: add
+                        path: /spec/template/spec/containers/0/startupProbe
+                        value: {httpGet: {path: /health, port: http}, periodSeconds: 5, failureThreshold: 60}
+                      - op: add
+                        path: /spec/template/spec/containers/0/readinessProbe
+                        value: {httpGet: {path: /health, port: http}, periodSeconds: 10}
+                      - op: add
+                        path: /spec/template/spec/containers/0/livenessProbe
+                        value: {httpGet: {path: /health, port: http}, periodSeconds: 20, failureThreshold: 3}
     # Strategic merge, not a JSON patch: most HelmReleases have no spec.upgrade to add into, and
     # a merge keeps fields that are set (kyverno's crds). The name is ignored: target selects.
     - target: {kind: HelmRelease}
