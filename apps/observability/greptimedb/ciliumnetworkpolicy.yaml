@@ -1,5 +1,7 @@
 # GreptimeDB calls nothing (local file storage, telemetry off): the empty egress rule (`- {}`) puts it
-# in default deny without allowing anything. Each client gets an ingress rule on the HTTP port only.
+# in default deny without allowing anything. Each client gets an ingress rule on 4006 only: the chart's
+# Service maps its port 4000 to the pod's dedicated API server (4006, only /v1 and the dashboard). The
+# main server on 4000 (/health, /metrics, debug endpoints) stays reachable only by kubelet's probes.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -15,7 +17,7 @@ spec:
             app.kubernetes.io/name: greptimedb-bootstrap
       toPorts:
         - ports:
-            - port: "4000"
+            - port: "4006"
               protocol: TCP
   egress:
     - {}
@@ -45,7 +47,8 @@ spec:
     - toEndpoints:
         - matchLabels:
             app.kubernetes.io/name: greptimedb-standalone
+      # Pod port: Cilium checks traffic after the Service's 4000 → 4006 translation
       toPorts:
         - ports:
-            - port: "4000"
+            - port: "4006"
               protocol: TCP
