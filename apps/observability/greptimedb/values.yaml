@@ -3,18 +3,18 @@ fullnameOverride: greptimedb
 image:
   tag: "v1.3.2@sha256:088c75184a30e2d544352f1a6a21115b40ab8600a28476d210d1bbd68f273b62"
 
-# Replaces the chart's whole config.toml. Logs go to stdout only: the default file dir is relative
-# to the working directory, which is on the read-only root filesystem.
+# The chart appends its own [storage]/[logging] tables after this, so neither may be set here
+# (a duplicate TOML table fails startup)
 configToml: |
   mode = 'standalone'
   enable_telemetry = false
 
-  [storage]
-  type = 'File'
-
-  [logging]
-  dir = ''
-  append_stdout = true
+# Logs go to stdout only. onlyLogToStdout just omits `dir`, and GreptimeDB then still writes files under
+# the data home, uncapped (max_log_dir_size 0B), filling the PVC: switch file logging off via the env layer.
+logging:
+  onlyLogToStdout: true
+env:
+  GREPTIMEDB_STANDALONE__LOGGING__ENABLE_FILE_LOGGING: "false"
 
 # One replica on piraeus-scratch: losing the data with the node is accepted (plan-observability.md)
 persistence:
