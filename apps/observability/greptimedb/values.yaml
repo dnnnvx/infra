@@ -3,18 +3,17 @@ fullnameOverride: greptimedb
 image:
   tag: "v1.3.2@sha256:088c75184a30e2d544352f1a6a21115b40ab8600a28476d210d1bbd68f273b62"
 
-# The chart appends its own [storage]/[logging] tables after this, so neither may be set here
-# (a duplicate TOML table fails startup)
-configToml: |
-  mode = 'standalone'
-  enable_telemetry = false
-
-# Logs go to stdout only. onlyLogToStdout just omits `dir`, and GreptimeDB then still writes files under
-# the data home, uncapped (max_log_dir_size 0B), filling the PVC: switch file logging off via the env layer.
+# All config goes through GreptimeDB's env layer: the chart's default configToml stays (just `mode`),
+# because the chart appends its own [storage]/[logging] tables to it and a duplicate table fails startup.
+# onlyLogToStdout only omits `dir`: GreptimeDB would still write uncapped log files under the data home.
 logging:
   onlyLogToStdout: true
 env:
+  GREPTIMEDB_STANDALONE__ENABLE_TELEMETRY: "false"
   GREPTIMEDB_STANDALONE__LOGGING__ENABLE_FILE_LOGGING: "false"
+  # Reloads the users file when kubelet swaps the Secret mount, so adding a client needs no restart.
+  # The chart only knows the static provider, hence auth.enabled: false and the mount below.
+  GREPTIMEDB_STANDALONE__USER_PROVIDER: watch_file_user_provider:/etc/greptimedb/auth/passwd
 
 # One replica on piraeus-scratch: losing the data with the node is accepted (plan-observability.md)
 persistence:
@@ -22,11 +21,19 @@ persistence:
   storageClass: piraeus-scratch
   size: 20Gi
 
-# greptimedb-users is SOPS-encrypted in secrets.yaml: one `user:mode=pbkdf2_sha256:…` line per client
+# Auth stays on: see GREPTIMEDB_STANDALONE__USER_PROVIDER. greptimedb-users is SOPS-encrypted in
+# secrets.yaml, one `user:mode=pbkdf2_sha256:…` line per client.
 auth:
-  enabled: true
-  existingSecretName: greptimedb-users
-  fileName: passwd
+  enabled: false
+extraVolumes:
+  - name: users
+    secret:
+      secretName: greptimedb-users
+extraVolumeMounts:
+  # No subPath: kubelet doesn't update subPath mounts when the Secret changes
+  - name: users
+    mountPath: /etc/greptimedb/auth
+    readOnly: true
 
 # The image runs as root and declares no user
 podSecurityContext:

@@ -6,6 +6,7 @@ resources:
   - repository.yaml
   - release.yaml
   - secrets.yaml
+  - bootstrap-cronjob.yaml
 configMapGenerator:
   - name: greptimedb-values
     namespace: observability
@@ -13,3 +14,7 @@ configMapGenerator:
       - values.yaml=values.yaml
     options:
       disableNameSuffixHash: true
+  - name: greptimedb-bootstrap
+    namespace: observability
+    files:
+      - bootstrap.sh=bootstrap.sh
