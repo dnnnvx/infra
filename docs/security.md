@@ -171,7 +171,9 @@ Kyverno (`infrastructure/controllers/kyverno`) runs two ImageValidatingPolicies:
   signature from that project's CI identity: Flux, Flux Operator, tofu-controller, CloudNativePG, Piraeus,
   Cilium, everything from `registry.k8s.io` (`krel-trust@k8s-releng-prod`), OpenTofu, Home Assistant,
   cloudflare-ddns, Kyverno (signatures in `ghcr.io/kyverno/signatures`). The list only holds identities
-  verified against the running digests (Nov 2026). Other images aren't checked.
+  verified against the running digests (Nov 2026). Other images aren't checked. Only `CREATE` goes through
+  the webhook: operators re-apply unchanged workloads all the time, and checking every `UPDATE` overloaded
+  the admission controller.
 
 Results: `kubectl get policyreports -A` (one per namespace; `FAIL` rows name the pod and the message). The
 reports controller rescans running pods hourly, so a report also covers pods admitted before a policy

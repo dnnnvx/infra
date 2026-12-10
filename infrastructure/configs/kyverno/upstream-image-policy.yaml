@@ -16,11 +16,15 @@ spec:
   failurePolicy: Ignore
   webhookConfiguration:
     timeoutSeconds: 15
+  # CREATE only: operators re-apply unchanged workloads on every reconcile (Piraeus ~300 DaemonSet
+  # UPDATEs/h), and each cosign check of them OOMKilled the admission controller. A changed image
+  # makes new pods (CREATE), and the background scan re-checks running ones. Enforced policies keep
+  # UPDATE, so patching a running pod's image can't skip them.
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
-        operations: ["CREATE", "UPDATE"]
+        operations: ["CREATE"]
         resources: ["pods"]
   evaluation:
     background:
