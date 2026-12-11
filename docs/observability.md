@@ -55,7 +55,7 @@ flowchart LR
   ksm[kube-state-metrics] --> collector
   collector -- remote write --> greptime[(GreptimeDB)]
   vmalert[vmalert, planned] -- PromQL --> greptime
-  vmalert --> am[Alertmanager, planned] --> kubbot
+  vmalert -- "/api/v2/alerts" --> kubbot
 ```
 
 Everything except the log agent runs in the `observability` namespace (PodSecurity `restricted`), deployed by its own Flux Kustomization from `apps/observability/` so a broken component can't block the rest of the cluster. The log agent needs `hostPath`, which even `baseline` forbids, so it will get its own namespace.
@@ -70,6 +70,7 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 
 - **Prometheus remote write, not OTLP, for metrics:** scraped Prometheus metrics stay Prometheus end to end, so names and the `job` and `instance` labels are exactly what PromQL rules expect. OTLP ingestion would translate names a second time and drop most resource attributes. Logs will use OTLP.
 - **Kubelet TLS isn't verified:** Talos kubelets serve self-signed certificates, so there is nothing to verify against (metrics-server does the same). Enabling kubelet serving-certificate rotation would fix both.
+- **No Alertmanager:** vmalert sends to kubbot, which implements Alertmanager's `/api/v2/alerts`. kubbot already deduplicates, reminds and survives restarts for its own checks, so every alert goes through one notification policy and shows up in `!problems`. Rules cover conditions (firing, then resolved) wherever a metric exists; one-off events such as CI runs stay kubbot notifications.
 - **Rules drive the allowlist:** metrics have no severity level; "something went wrong" is computed from ordinary counters and gauges, often against their totals. So we keep what a rule or a real question uses and drop the rest, instead of keeping only error-looking metrics.
 
 ## Controlling cardinality
