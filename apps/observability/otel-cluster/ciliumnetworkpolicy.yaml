@@ -1,0 +1,51 @@
+# The cluster collector only calls out (scrapes and remote write); nothing calls it. Kubelet probes come
+# from the host and are allowed anyway. Ports are pod ports: Cilium checks after Service translation.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: otel-cluster
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: otel-cluster
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # node discovery
+    - toEntities:
+        - kube-apiserver
+    # kubelets: `host` is the node the collector runs on, `remote-node` the others
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "10250"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: kube-state-metrics
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # GreptimeDB's Service port 4000 lands on the pod's API server, 4006
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: greptimedb-standalone
+      toPorts:
+        - ports:
+            - port: "4006"
+              protocol: TCP

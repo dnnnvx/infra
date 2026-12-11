@@ -1,0 +1,138 @@
+mode: deployment
+fullnameOverride: otel-cluster
+# contrib: the prometheus receiver and remote-write exporter aren't in the core image
+image:
+  repository: otel/opentelemetry-collector-contrib
+  digest: "sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
+# Nothing pushes to this collector (it only scrapes), so no receiver ports and no Service
+ports:
+  otlp: {enabled: false}
+  otlp-http: {enabled: false}
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+service:
+  enabled: false
+# Node discovery for the kubelet jobs, and kubelet's own authorization of /metrics and /metrics/cadvisor
+# (nodes/metrics). Not nodes/proxy: through the API server proxy it also reaches kubelet's exec endpoints.
+clusterRole:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: [nodes]
+      verbs: [list, watch]
+    - apiGroups: [""]
+      resources: [nodes/metrics]
+      verbs: [get]
+extraEnvs:
+  - name: GREPTIME_USER
+    valueFrom:
+      secretKeyRef: {name: greptimedb-otel, key: username}
+  - name: GREPTIME_PASSWORD
+    valueFrom:
+      secretKeyRef: {name: greptimedb-otel, key: password}
+# Helm merges this over the chart's default config: null removes a default component
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    otlp: null
+    prometheus:
+      config:
+        global:
+          scrape_interval: 30s
+          scrape_timeout: 10s
+        # sample_limit fails the whole scrape of a target that exceeds it (`up` = 0) instead of letting
+        # one exporter flood GreptimeDB with series. Set ~1.5x what was measured on 2026-12-11.
+        scrape_configs:
+          - job_name: opentelemetry-collector
+            sample_limit: 2000
+            static_configs:
+              - targets: ["127.0.0.1:8888"]
+          - job_name: kube-state-metrics
+            sample_limit: 20000
+            static_configs:
+              - targets: ["kube-state-metrics.observability.svc.cluster.local:8080"]
+          # Measured: 2.2k–3k samples per node
+          - job_name: kubelet
+            sample_limit: 5000
+            scheme: https
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            # Talos' kubelets serve self-signed certs (no serving-cert rotation): nothing to verify against.
+            # Same as metrics-server's --kubelet-insecure-tls; both go once rotation is enabled.
+            tls_config:
+              insecure_skip_verify: true
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+          # Measured: 2.8k–9.3k samples per node, growing with the pods on it
+          - job_name: cadvisor
+            sample_limit: 15000
+            metrics_path: /metrics/cadvisor
+            scheme: https
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            tls_config:
+              insecure_skip_verify: true
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+  # Remote write, not OTLP: Prometheus in, Prometheus out keeps metric names and job/instance labels
+  # exactly as the PromQL rules expect them; OTLP ingestion would translate names a second time.
+  exporters:
+    debug: null
+    prometheusremotewrite:
+      endpoint: http://greptimedb.observability.svc.cluster.local:4000/v1/prometheus/write?db=metrics
+      auth:
+        authenticator: basicauth/greptimedb
+      # one extra series per target holding resource attributes nobody queries
+      target_info:
+        enabled: false
+  extensions:
+    basicauth/greptimedb:
+      client_auth:
+        username: ${env:GREPTIME_USER}
+        password: ${env:GREPTIME_PASSWORD}
+  service:
+    extensions: [health_check, basicauth/greptimedb]
+    # Own metrics on loopback only: scraped by the job above, never exposed
+    telemetry:
+      metrics:
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: 127.0.0.1
+                  port: 8888
+    pipelines:
+      logs: null
+      traces: null
+      metrics:
+        receivers: [prometheus]
+        processors: [memory_limiter, batch]
+        exporters: [prometheusremotewrite]
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+# Starting point for ~40k samples per 30s: measure and adjust (plan task 4). memory_limiter starts
+# refusing data at 80% of the limit, before the OOM killer.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
