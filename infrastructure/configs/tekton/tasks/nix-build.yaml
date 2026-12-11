@@ -236,12 +236,12 @@ spec:
           < /tmp/paths
     - name: scan-closure
       workingDir: $(workspaces.source.path)/$(params.subdirectory)
-      # vulnix holds the NVD feeds in memory and sbomnix's metadata pass evaluates nixpkgs: at 2Gi
-      # vulnix got the step OOMKilled and sbomnix's nix eval child was killed (SBOM without licenses)
+      # vulnix holds the NVD feeds in memory and sbomnix's metadata pass evaluates nixpkgs: at 2-3Gi
+      # vulnix got the step OOMKilled and sbomnix's nix eval child was killed (SBOM without licenses);
       # (steps run one after another; Tekton requests only the largest step's memory for the pod)
       computeResources:
         limits:
-          memory: 3Gi
+          memory: 4Gi
       volumeMounts:
         - name: nix
           mountPath: /nix
