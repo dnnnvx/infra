@@ -6,6 +6,5 @@ metadata:
     # kept when the app is removed (deleting it would delete the data): delete by hand
     kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
-    pod-security.kubernetes.io/warn: restricted
-    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/enforce: restricted
     app.kubernetes.io/part-of: webauth

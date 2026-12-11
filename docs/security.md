@@ -41,23 +41,6 @@ spec:
 
 > `runAsNonRoot` is intentionally omitted. Add it back if the image ever supports non-root.
 
-### su-exec / privilege dropping apps
-
-Used for: `pocket-id` — uses `su-exec` internally to drop privileges after startup. Drop all capabilities then add back only what `su-exec` needs.
-
-```yaml
-spec:
-  securityContext:
-    seccompProfile:
-      type: RuntimeDefault
-  containers:
-    - securityContext:
-        allowPrivilegeEscalation: false
-        capabilities:
-          drop: ["ALL"]
-          add: ["SETUID", "SETGID", "CHOWN"]
-```
-
 ### Port 53 (DNS services)
 
 Used for: `adguard-home` — needs `NET_BIND_SERVICE` to bind to port 53.
@@ -81,8 +64,8 @@ Talos enforces `baseline` cluster-wide. Namespaces then pick a level with labels
 
 | Level | Namespaces |
 |-------|------------|
-| `enforce: restricted` | birdnet-go, bookorbit, casasulgorgo, ddns, gatus, kubbot, kubsage, llama-cpp, marcods, matrix, norish, observability, radicle, silverbullet, tekton-ci (+ tekton-pipelines, tekton-pipelines-resolvers from upstream) |
-| `warn` + `audit: restricted` (not compliant yet, or has hook/runner pods we can't vouch for) | adguard-home (root), webauth/pocket-id (root, `su-exec` caps), zot (root), cert-manager, cnpg-system, kyverno, flux-system |
+| `enforce: restricted` | birdnet-go, bookorbit, casasulgorgo, ddns, gatus, kubbot, kubsage, llama-cpp, marcods, matrix, norish, observability, radicle, silverbullet, tekton-ci, webauth (+ tekton-pipelines, tekton-pipelines-resolvers from upstream) |
+| `warn` + `audit: restricted` (not compliant yet, or has hook/runner pods we can't vouch for) | adguard-home (root), zot (root), cert-manager, cnpg-system, kyverno, flux-system |
 | `enforce: privileged` | home-assistant (`hostNetwork`, matter-server), piraeus-datastore |
 
 New apps should start at `enforce: restricted`. To check whether a namespace can move up, ask kube-apiserver which

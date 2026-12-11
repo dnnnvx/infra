@@ -5,10 +5,6 @@ metadata:
   namespace: webauth
   labels:
     app.kubernetes.io/part-of: webauth
-  annotations:
-    checkov.io/skip1: CKV_K8S_23=the entrypoint starts as root to chown /app/data, then drops to its own user
-    checkov.io/skip2: CKV_K8S_25=SETUID, SETGID, CHOWN for that privilege drop
-    checkov.io/skip3: CKV_K8S_22=the entrypoint's privilege drop isn't verified with a read-only root yet
 spec:
   replicas: 1
   strategy:
@@ -24,16 +20,22 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # v2's entrypoint chowned /app/data to its own uid; the kubelet regroups it once for v3's 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: pocket-id
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-              add: ["SETUID", "SETGID", "CHOWN"]
-          image: ghcr.io/pocket-id/pocket-id:v2.19.3
+          image: ghcr.io/pocket-id/pocket-id:v3.0.0
           ports:
             - name: http
               containerPort: 1411
@@ -47,6 +49,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+            # GeoLite DB and default avatars: regenerated, so no backup needed
+            - name: cache
+              mountPath: /app/cache
+            - name: tmp
+              mountPath: /tmp
           livenessProbe:
             httpGet:
               path: /
@@ -71,3 +78,7 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: pocket-id-data
+        - name: cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
