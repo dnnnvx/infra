@@ -34,7 +34,7 @@ spec:
       description: Where the check's "Details" link points, e.g. the PipelineRun in the Tekton dashboard.
   steps:
     - name: report
-      image: curlimages/curl:8.23.0
+      image: curlimages/curl:8.24.0
       # A status that couldn't be reported must not fail the build it describes
       onError: continue
       env:
