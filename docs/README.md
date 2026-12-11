@@ -11,4 +11,5 @@
 - [OpenTofu](opentofu.md)
 - [Secrets](secrets.md)
 - [Security](security.md)
+- [Observability](observability.md)
 - [Debugging](debugging.md)
