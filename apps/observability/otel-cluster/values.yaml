@@ -69,6 +69,11 @@ config:
             relabel_configs:
               - source_labels: [__meta_kubernetes_node_name]
                 target_label: node
+            # Two thirds of its samples are histogram buckets no rule reads; _sum/_count keep averages
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket|kubernetes_feature_enabled
+                action: drop
           # Measured: 2.8k–9.3k samples per node, growing with the pods on it
           - job_name: cadvisor
             sample_limit: 15000
@@ -83,6 +88,37 @@ config:
             relabel_configs:
               - source_labels: [__meta_kubernetes_node_name]
                 target_label: node
+            # Applied in order to each scraped series; regexes are fully anchored, source labels joined by `;`
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: container_(blkio_device_usage_total|tasks_state|memory_failures_total)
+                action: drop
+              # System cgroups (no pod), except the root cgroup "/": the node's own CPU and memory totals
+              - source_labels: [pod, id]
+                regex: ;/.+
+                action: drop
+              # Pod-level aggregates (container="") duplicate the sum of the containers, except network
+              # metrics, which only exist per pod. RE2 has no negative lookahead, hence the temporary label.
+              - source_labels: [__name__]
+                regex: container_network_.+
+                target_label: __tmp_keep
+                replacement: "1"
+              - source_labels: [__tmp_keep, pod, container]
+                regex: ;.+;
+                action: drop
+              # Only real NICs: tunnel devices (sit0, tunl0…) idle, and lxc* are the host ends of pods' eth0.
+              # hostNetwork pods would otherwise repeat all ~35 host interfaces each.
+              - source_labels: [interface]
+                regex: eth[0-9]+|en.+
+                target_label: __tmp_nic
+                replacement: "1"
+              - source_labels: [__name__, __tmp_nic]
+                regex: container_network_.+;
+                action: drop
+              # id (cgroup path) and name (runtime container ID) change on every container restart: each
+              # restart would start new series. pod/container/namespace already identify the series.
+              - regex: __tmp_keep|__tmp_nic|id|name
+                action: labeldrop
   # Remote write, not OTLP: Prometheus in, Prometheus out keeps metric names and job/instance labels
   # exactly as the PromQL rules expect them; OTLP ingestion would translate names a second time.
   exporters:
