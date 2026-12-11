@@ -26,6 +26,17 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
+          # DNS through the Cilium proxy so toFQDNs can learn pocket-id's IPs
+          rules:
+            dns:
+              - matchPattern: "*"
+    # OIDC discovery + token exchange with pocket-id: Cloudflare-proxied, so it leaves the cluster
+    - toFQDNs:
+        - matchName: auth.casasulgorgo.net
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
     # artifluxync: reads its GitRepositories (rbac.yaml) and downloads their artifacts.
     # No internet: source-controller does the git fetch.
     - toEntities:
