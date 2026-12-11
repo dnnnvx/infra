@@ -44,19 +44,20 @@ config:
           scrape_interval: 30s
           scrape_timeout: 10s
         # sample_limit fails the whole scrape of a target that exceeds it (`up` = 0) instead of letting
-        # one exporter flood GreptimeDB with series. Set ~1.5x what was measured on 2026-12-11.
+        # one exporter flood GreptimeDB with series. It counts samples after metric_relabel_configs: ~1.5x
+        # what was kept on 2026-12-11.
         scrape_configs:
           - job_name: opentelemetry-collector
             sample_limit: 2000
             static_configs:
               - targets: ["127.0.0.1:8888"]
           - job_name: kube-state-metrics
-            sample_limit: 20000
+            sample_limit: 15000
             static_configs:
               - targets: ["kube-state-metrics.observability.svc.cluster.local:8080"]
-          # Measured: 2.2k–3k samples per node
+          # Kept after drops: 0.6k–0.75k samples per node
           - job_name: kubelet
-            sample_limit: 5000
+            sample_limit: 1200
             scheme: https
             authorization:
               credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
@@ -74,9 +75,9 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket|kubernetes_feature_enabled
                 action: drop
-          # Measured: 2.8k–9.3k samples per node, growing with the pods on it
+          # Kept after drops: 0.8k–2.4k samples per node, growing with the pods on it
           - job_name: cadvisor
-            sample_limit: 15000
+            sample_limit: 4000
             metrics_path: /metrics/cadvisor
             scheme: https
             authorization:
@@ -123,20 +124,20 @@ config:
   # exactly as the PromQL rules expect them; OTLP ingestion would translate names a second time.
   exporters:
     debug: null
-    prometheusremotewrite:
+    prometheus_remote_write:
       endpoint: http://greptimedb.observability.svc.cluster.local:4000/v1/prometheus/write?db=metrics
       auth:
-        authenticator: basicauth/greptimedb
+        authenticator: basic_auth/greptimedb
       # one extra series per target holding resource attributes nobody queries
       target_info:
         enabled: false
   extensions:
-    basicauth/greptimedb:
+    basic_auth/greptimedb:
       client_auth:
         username: ${env:GREPTIME_USER}
         password: ${env:GREPTIME_PASSWORD}
   service:
-    extensions: [health_check, basicauth/greptimedb]
+    extensions: [health_check, basic_auth/greptimedb]
     # Own metrics on loopback only: scraped by the job above, never exposed
     telemetry:
       metrics:
@@ -152,7 +153,7 @@ config:
       metrics:
         receivers: [prometheus]
         processors: [memory_limiter, batch]
-        exporters: [prometheusremotewrite]
+        exporters: [prometheus_remote_write]
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 10001

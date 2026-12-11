@@ -76,7 +76,7 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 
 Every distinct label combination is a series GreptimeDB indexes and keeps in memory while it is active, however short the TTL. A TTL limits disk, not memory.
 
-- **`sample_limit`** on every scrape job: a target that returns more samples than the limit fails its whole scrape. Its data stops (`up` = 0) and `scrape_samples_scraped` shows how many it tried to send. Nothing partial is kept, so missing data never looks like healthy data.
+- **`sample_limit`** on every scrape job, counted after the relabel drops below and set about 1.5 times above what a target normally keeps: a target over the limit fails its whole scrape. Its data stops (`up` = 0) and `scrape_samples_post_metric_relabeling` shows how many samples it tried to send. Nothing partial is kept, so missing data never looks like healthy data.
 - **`metric_relabel_configs`** drop series after the scrape:
   - kubelet: histogram buckets and `kubernetes_feature_enabled`.
   - cAdvisor: system cgroups (except the root, which gives node totals), pod-level aggregates (except network, which only exists per pod), virtual network interfaces, three unused metric families, and the `id` and `name` labels, which change on every container restart.
