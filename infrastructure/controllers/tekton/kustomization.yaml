@@ -4,7 +4,7 @@ resources:
   - https://github.com/tektoncd/pipeline/releases/download/v1.19.0/release.yaml
   - https://github.com/tektoncd/triggers/releases/download/v0.38.1/release.yaml
   - https://github.com/tektoncd/triggers/releases/download/v0.38.1/interceptors.yaml
-  - https://github.com/tektoncd/pruner/releases/download/v0.4.4/release.yaml
+  - https://github.com/tektoncd/pruner/releases/download/v0.4.5/release.yaml
   # Full install (Rerun/Cancel/Delete buttons), behind oauth2-proxy + pocket-id: see
   # patch-dashboard.yaml and infrastructure/configs/tekton/dashboard-*.yaml
   - https://github.com/tektoncd/dashboard/releases/download/v0.75.0/release-full.yaml
