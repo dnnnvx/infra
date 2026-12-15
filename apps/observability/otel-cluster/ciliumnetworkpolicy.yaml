@@ -41,6 +41,13 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmalert
+      toPorts:
+        - ports:
+            - port: "8880"
+              protocol: TCP
     # GreptimeDB's Service port 4000 lands on the pod's API server, 4006
     - toEndpoints:
         - matchLabels:

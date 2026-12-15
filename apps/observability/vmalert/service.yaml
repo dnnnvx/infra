@@ -1,0 +1,13 @@
+# For the cluster collector, which scrapes vmalert's own metrics (rule evaluation errors)
+apiVersion: v1
+kind: Service
+metadata:
+  name: vmalert
+  namespace: observability
+spec:
+  selector:
+    app.kubernetes.io/name: vmalert
+  ports:
+    - name: http
+      port: 8880
+      targetPort: http

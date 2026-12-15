@@ -1,0 +1,39 @@
+# vmalert reads from and writes its alert state to GreptimeDB, and is scraped by the cluster collector.
+# Nothing else in or out; kubbot gets an egress rule with its receiver (plan task 6).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vmalert
+  namespace: observability
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vmalert
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "8880"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # Pod port: the Service's 4000 lands on GreptimeDB's API server, 4006
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: greptimedb-standalone
+      toPorts:
+        - ports:
+            - port: "4006"
+              protocol: TCP

@@ -1,0 +1,11 @@
+groups:
+  - name: meta
+    rules:
+      # Dead man's switch: always firing, so kubbot can alarm when it stops arriving (vmalert, GreptimeDB or the
+      # path between them is down). Never silence it.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Always firing while the alerting pipeline works

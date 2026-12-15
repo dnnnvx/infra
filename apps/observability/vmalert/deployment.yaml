@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmalert
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: vmalert
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vmalert
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vmalert
+    spec:
+      # Talks to GreptimeDB only, never to the Kubernetes API
+      automountServiceAccountToken: false
+      # The image declares no user, so it would run as root
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vmalert
+          image: docker.io/victoriametrics/vmalert:v1.158.0@sha256:1c6ba1e3f3e627f8220f5e694ee15882958c0369b14bf2affc0d5058479950f1
+          args:
+            - -rule=/etc/vmalert/rules/*.yaml
+            - -evaluationInterval=30s
+            - -httpListenAddr=:8880
+            # vmalert appends /api/v1/query to this, keeping the query string
+            - -datasource.url=http://greptimedb.observability.svc.cluster.local:4000/v1/prometheus?db=metrics
+            - -datasource.basicAuth.usernameFile=/etc/vmalert/greptimedb/username
+            - -datasource.basicAuth.passwordFile=/etc/vmalert/greptimedb/password
+            # Alert state (ALERTS, ALERTS_FOR_STATE) is written to GreptimeDB and read back at startup, so a restart
+            # doesn't reset every `for:` timer. vmalert would append /api/v1/write, which GreptimeDB doesn't route.
+            - -remoteWrite.url=http://greptimedb.observability.svc.cluster.local:4000/v1/prometheus/write?db=metrics
+            - -remoteWrite.disablePathAppend
+            - -remoteWrite.basicAuth.usernameFile=/etc/vmalert/greptimedb/username
+            - -remoteWrite.basicAuth.passwordFile=/etc/vmalert/greptimedb/password
+            - -remoteRead.url=http://greptimedb.observability.svc.cluster.local:4000/v1/prometheus?db=metrics
+            - -remoteRead.basicAuth.usernameFile=/etc/vmalert/greptimedb/username
+            - -remoteRead.basicAuth.passwordFile=/etc/vmalert/greptimedb/password
+            # Evaluate without sending until kubbot's /api/v2/alerts exists (plan task 6)
+            - -notifier.blackhole
+          ports:
+            - name: http
+              containerPort: 8880
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # Starting point: measure and adjust
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: rules
+              mountPath: /etc/vmalert/rules
+              readOnly: true
+            - name: greptimedb
+              mountPath: /etc/vmalert/greptimedb
+              readOnly: true
+      volumes:
+        # Generated with a hash suffix: a rules change rolls the pod, and a broken file keeps the new pod from
+        # starting (visible) instead of being skipped by a hot reload (silent)
+        - name: rules
+          configMap:
+            name: vmalert-rules
+        # Credentials as files, not flags or env: argv is readable by any process on the node
+        - name: greptimedb
+          secret:
+            secretName: greptimedb-vmalert

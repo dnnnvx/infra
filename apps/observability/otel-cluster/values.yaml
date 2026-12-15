@@ -55,6 +55,11 @@ config:
             sample_limit: 15000
             static_configs:
               - targets: ["kube-state-metrics.observability.svc.cluster.local:8080"]
+          # ~485 samples: rule evaluation errors, last config reload
+          - job_name: vmalert
+            sample_limit: 1000
+            static_configs:
+              - targets: ["vmalert.observability.svc.cluster.local:8880"]
           # Kept after drops: 0.6k–0.75k samples per node
           - job_name: kubelet
             sample_limit: 1200

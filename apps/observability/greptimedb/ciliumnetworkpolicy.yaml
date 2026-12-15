@@ -18,6 +18,8 @@ spec:
         - matchLabels:
             app.kubernetes.io/name: opentelemetry-collector
             app.kubernetes.io/instance: otel-cluster
+        - matchLabels:
+            app.kubernetes.io/name: vmalert
       toPorts:
         - ports:
             - port: "4006"
