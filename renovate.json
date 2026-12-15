@@ -11,6 +11,7 @@
   },
   "flux": {
     "managerFilePatterns": [
+      "/^apps/.+\\.ya?ml$/",
       "/^infrastructure/.+\\.ya?ml$/",
       "/^clusters/.+\\.ya?ml$/"
     ]

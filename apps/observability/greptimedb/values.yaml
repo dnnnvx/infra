@@ -1,6 +1,8 @@
 fullnameOverride: greptimedb
 
+# repository and tag side by side, tag as version@digest: the shape Renovate's helm-values manager reads
 image:
+  repository: greptime/greptimedb
   tag: "v1.3.2@sha256:088c75184a30e2d544352f1a6a21115b40ab8600a28476d210d1bbd68f273b62"
 
 # All config goes through GreptimeDB's env layer: the chart's default configToml stays (just `mode`),

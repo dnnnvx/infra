@@ -1,6 +1,9 @@
 fullnameOverride: kube-state-metrics
+# repository and tag side by side, tag as version@digest: the shape Renovate's helm-values manager reads
 image:
-  sha: "42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b"
+  registry: registry.k8s.io
+  repository: kube-state-metrics/kube-state-metrics
+  tag: "v2.20.0@sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b"
 # The chart grants list/watch on every collector's resource. Only what the alert rules can use: the
 # default list includes secrets and configmaps, and `list` on those returns their data, i.e. every
 # credential in the cluster. replicasets map a pod to its Deployment through owner references.

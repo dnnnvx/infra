@@ -3,7 +3,8 @@ fullnameOverride: otel-cluster
 # contrib: the prometheus receiver and remote-write exporter aren't in the core image
 image:
   repository: otel/opentelemetry-collector-contrib
-  digest: "sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
+  # repository and tag side by side, tag as version@digest: the shape Renovate's helm-values manager reads
+  tag: "0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
 # Nothing pushes to this collector (it only scrapes), so no receiver ports and no Service
 ports:
   otlp: {enabled: false}
