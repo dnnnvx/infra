@@ -4,7 +4,7 @@ terraform {
   required_providers {
     wireguard = {
       source  = "ojford/wireguard"
-      version = "~> 0.4"
+      version = "~> 0.5"
     }
   }
 }

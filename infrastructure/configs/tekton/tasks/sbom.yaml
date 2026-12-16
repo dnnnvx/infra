@@ -67,7 +67,7 @@ spec:
           printf '%s=%s@sha256:%s ' "$name" "$repo" "$(sha256sum "/sboms/$file" | cut -d' ' -f1)" >> "$(results.sboms.path)"
         done
     - name: attach
-      image: ghcr.io/oras-project/oras:v1.4.0
+      image: ghcr.io/oras-project/oras:v1.5.0
       volumeMounts:
         - name: registry-auth
           mountPath: /docker-config
