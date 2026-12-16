@@ -5,7 +5,8 @@ groups:
       # resolution (message edited to ✅, gone from !problems) and a refire within the repost window
       # (edited back, no new notification). Remove once checked.
       - alert: KubbotReceiverTest
-        expr: vector(time()) % 600 < 300
+        # The time from a sample's timestamp: GreptimeDB 1.3 rejects `vector(time())`.
+        expr: timestamp(up{job="kube-state-metrics"}) % 600 < 300
         labels:
           severity: warning
         annotations:
