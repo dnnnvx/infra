@@ -17,4 +17,4 @@ images:
   - name: kubbot
     newName: registry.local.casasulgorgo.net/kubbot/bot
     newTag: production
-    digest: sha256:7b945b05d75c8b7ab53a751ea47ffbb04e7c5cdd2b0b763a37b44884473b399b # {"$imagepolicy": "flux-system:kubbot-bot:digest"}
+    digest: sha256:7a465d4448d1818ec31bd3affe58ebef7d30f8a6843322df477d4127a5b8b91a # {"$imagepolicy": "flux-system:kubbot-bot:digest"}
