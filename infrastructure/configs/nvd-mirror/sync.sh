@@ -38,3 +38,10 @@ for name in $feeds; do
   rm -f "$work/$base.json.gz"
   echo "$base: mirrored"
 done
+
+# Heartbeat, uploaded on every successful run even when no feed changed: its upload time tells the
+# scans the mirror is alive. The feeds' own upload times can't, because NVD sometimes stops
+# regenerating them for days (December 2026), and then "unchanged" is the correct result.
+date -u +%Y-%m-%dT%H:%M:%SZ > "$work/synced"
+rclone copyto "$work/synced" "$bucket/synced"
+echo "synced"

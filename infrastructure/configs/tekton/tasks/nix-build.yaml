@@ -257,19 +257,25 @@ spec:
         # Avoid dollar-brace syntax here: Flux post-build substitution would eat it
         root="$(pwd)"
         # vulnix reads NVD's feeds from the in-cluster mirror (infrastructure/configs/nvd-mirror, refreshed
-        # every 6 h), not nvd.nist.gov. A stale mirror would make it miss newer CVEs without any error, so
-        # fail loudly instead: the CronJob uploads the modified feed only when it changed, and NVD changes
-        # it every ~2 h, so its upload time says whether the mirror is alive.
+        # every 6 h), not nvd.nist.gov. Two different kinds of stale (docs/cicd.md):
+        # - our mirror dead: vulnix would miss newer CVEs without any error, so fail. The CronJob uploads
+        #   `synced` after every successful run, changed feeds or not: 4 runs a day, so > 1 day = dead.
+        # - NVD itself not regenerating its feeds (it happens, for days): the mirror holds the newest data
+        #   that exists, failing would only block every deploy, so warn and scan with it.
         mirror=http://rustfs.rustfs.svc.cluster.local:9000/nvd-mirror
         # curl prints the header itself: the nixos/nix image has no sed
-        modified="$(curl -fsS -I -o /dev/null -w '%header{last-modified}' "$mirror/nvdcve-2.0-modified.json.gz")"
-        if [ -z "$modified" ]; then
-          echo "NVD mirror unreachable at $mirror: check the nvd-mirror CronJob and RustFS" >&2
+        synced="$(curl -fsS -I -o /dev/null -w '%header{last-modified}' "$mirror/synced")"
+        if [ -z "$synced" ]; then
+          echo "NVD mirror unreachable or never synced at $mirror: check the nvd-mirror CronJob and RustFS" >&2
           exit 1
         fi
-        if [ $(( $(date +%s) - $(date -d "$modified" +%s) )) -gt 259200 ]; then
-          echo "NVD mirror is stale (modified feed uploaded $modified, over 3 days ago): check the nvd-mirror CronJob" >&2
+        if [ $(( $(date +%s) - $(date -d "$synced" +%s) )) -gt 86400 ]; then
+          echo "NVD mirror is dead (last successful sync $synced, over 1 day ago): check the nvd-mirror CronJob" >&2
           exit 1
+        fi
+        modified="$(curl -fsS -I -o /dev/null -w '%header{last-modified}' "$mirror/nvdcve-2.0-modified.json.gz")"
+        if [ -n "$modified" ] && [ $(( $(date +%s) - $(date -d "$modified" +%s) )) -gt 259200 ]; then
+          echo "warning: NVD hasn't regenerated its feeds since $modified (over 3 days): CVEs published since are not checked" >&2
         fi
         for entry in $(params.images); do
           name="$(echo "$entry" | cut -d, -f1)"
