@@ -11,4 +11,3 @@ configMapGenerator:
     namespace: observability
     files:
       - rules/watchdog.yaml
-      - rules/kubbot-test.yaml
