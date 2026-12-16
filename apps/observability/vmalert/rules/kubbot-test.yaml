@@ -1,0 +1,12 @@
+groups:
+  - name: kubbot-test
+    rules:
+      # Temporary, for plan task 6's check: fires 5 minutes out of 10, so one cycle shows the post, the
+      # resolution (message edited to ✅, gone from !problems) and a refire within the repost window
+      # (edited back, no new notification). Remove once checked.
+      - alert: KubbotReceiverTest
+        expr: vector(time()) % 600 < 300
+        labels:
+          severity: warning
+        annotations:
+          summary: test rule, firing 5 minutes out of every 10
