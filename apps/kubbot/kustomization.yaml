@@ -7,6 +7,8 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - secrets.yaml
+  - alerts-secret.yaml
+  - service.yaml
 components:
   # Trigger, image automation, flux-sync RBAC; ci_project/ci_image come from clusters/production/apps/kubbot.yaml
   - ../../components/ci-app

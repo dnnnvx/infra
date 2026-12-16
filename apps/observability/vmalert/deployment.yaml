@@ -48,8 +48,9 @@ spec:
             - -remoteRead.basicAuth.usernameFile=/etc/vmalert/greptimedb/username
             - -remoteRead.basicAuth.passwordFile=/etc/vmalert/greptimedb/password
             - -remoteRead.headers=Content-Type:application/x-www-form-urlencoded
-            # Evaluate without sending until kubbot's /api/v2/alerts exists (plan task 6)
-            - -notifier.blackhole
+            # kubbot implements Alertmanager's API; vmalert appends /api/v2/alerts
+            - -notifier.url=http://kubbot.kubbot.svc.cluster.local:9093
+            - -notifier.bearerTokenFile=/etc/vmalert/kubbot/token
           ports:
             - name: http
               containerPort: 8880
@@ -82,6 +83,9 @@ spec:
             - name: greptimedb
               mountPath: /etc/vmalert/greptimedb
               readOnly: true
+            - name: kubbot
+              mountPath: /etc/vmalert/kubbot
+              readOnly: true
       volumes:
         # Generated with a hash suffix: a rules change rolls the pod, and a broken file keeps the new pod from
         # starting (visible) instead of being skipped by a hot reload (silent)
@@ -92,3 +96,6 @@ spec:
         - name: greptimedb
           secret:
             secretName: greptimedb-vmalert
+        - name: kubbot
+          secret:
+            secretName: vmalert-kubbot

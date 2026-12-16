@@ -7,7 +7,16 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: kubbot
-  # no ingress: nothing calls the bot (it only syncs outwards), the clusterwide default-deny covers it
+  # Only vmalert, only the alerts port: the health port stays for kubelet's probes
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: vmalert
+      toPorts:
+        - ports:
+            - port: "9093"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:

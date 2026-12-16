@@ -55,7 +55,7 @@ flowchart LR
   ksm[kube-state-metrics] --> collector
   collector -- remote write --> greptime[(GreptimeDB)]
   vmalert -- PromQL --> greptime
-  vmalert -- "/api/v2/alerts, planned" --> kubbot
+  vmalert -- "/api/v2/alerts" --> kubbot
 ```
 
 Everything except the log agent runs in the `observability` namespace (PodSecurity `restricted`), deployed by its own Flux Kustomization from `apps/observability/` so a broken component can't block the rest of the cluster. The log agent needs `hostPath`, which even `baseline` forbids, so it will get its own namespace.
@@ -64,7 +64,7 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 - **Auth:** one user per client in the SOPS Secret `greptimedb-users`, with the least mode it needs (`wo` for writers, `ro` for readers). GreptimeDB reloads the file when the Secret changes.
 - **Network:** clients reach GreptimeDB through the Service on port 4000, which lands on the pod's HTTP API server (4006). Each client has an ingress rule in `apps/observability/greptimedb/ciliumnetworkpolicy.yaml`; the main server (health, metrics, debug endpoints) is reachable by kubelet probes only.
 - **kube-state-metrics** (`apps/observability/kube-state-metrics/`): exposes the state of Kubernetes objects as metrics. It only watches the resources the rules need: the default list includes Secrets and ConfigMaps, and `list` on those returns their contents.
-- **vmalert** (`apps/observability/vmalert/`): evaluates the rules in `rules/` every 30 s against GreptimeDB's PromQL API, as the `vmalert` user (`rw`: it also writes its alert state, `ALERTS` and `ALERTS_FOR_STATE`, and reads it back at startup so a restart doesn't reset `for:` timers). A plain Deployment, configured only by flags. Until kubbot can receive alerts it runs with `-notifier.blackhole`: rules evaluate, nothing is sent.
+- **vmalert** (`apps/observability/vmalert/`): evaluates the rules in `rules/` every 30 s against GreptimeDB's PromQL API, as the `vmalert` user (`rw`: it also writes its alert state, `ALERTS` and `ALERTS_FOR_STATE`, and reads it back at startup so a restart doesn't reset `for:` timers). A plain Deployment, configured only by flags. It sends what fires to kubbot (`kubbot.kubbot.svc:9093`, Alertmanager's `/api/v2/alerts`) with a bearer token; kubbot posts it to the ops room and alerts when the always-firing Watchdog stops arriving.
 - **otel-cluster** (`apps/observability/otel-cluster/`): an OpenTelemetry Collector (contrib) Deployment that scrapes every 30 s and remote-writes to GreptimeDB. It accepts no incoming connections.
 
 ### Decisions
@@ -118,6 +118,10 @@ To see what fires, port-forward and read vmalert's own API:
 kubectl -n observability port-forward deploy/vmalert 18880:8880
 curl -s http://127.0.0.1:18880/api/v1/alerts
 ```
+
+### Rotate the alerts token
+
+vmalert and kubbot share one bearer token, stored twice because a pod can only use Secrets of its own namespace: `apps/observability/vmalert/secret.yaml` (`token`) and `apps/kubbot/alerts-secret.yaml` (`ALERTS_TOKEN`, at least 32 characters). Set the same new value in both with `just edit-secret <file>` and push them in one commit. kubbot reads the env var only at startup, so restart both pods after the push (`kubectl -n kubbot rollout restart deploy/kubbot`, same for `observability/vmalert`). Until both have the new value, kubbot answers 401 and vmalert logs send errors.
 
 ### Change a retention
 

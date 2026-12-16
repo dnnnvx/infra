@@ -1,0 +1,13 @@
+# vmalert's notifier target. Only the alerts port: nothing in the cluster needs the health port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubbot
+  namespace: kubbot
+spec:
+  selector:
+    app.kubernetes.io/name: kubbot
+  ports:
+    - name: alerts
+      port: 9093
+      targetPort: alerts

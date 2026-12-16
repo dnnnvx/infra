@@ -4,6 +4,7 @@ namespace: observability
 resources:
   - ciliumnetworkpolicy.yaml
   - deployment.yaml
+  - secret.yaml
   - service.yaml
 configMapGenerator:
   - name: vmalert-rules
