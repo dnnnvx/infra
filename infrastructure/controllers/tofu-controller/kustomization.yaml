@@ -13,3 +13,6 @@ configMapGenerator:
       - values.yaml
     options:
       disableNameSuffixHash: true
+      # A change reconciles the HelmRelease now, not at its next interval (up to 30m late).
+      labels:
+        reconcile.fluxcd.io/watch: Enabled
