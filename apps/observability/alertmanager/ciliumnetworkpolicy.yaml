@@ -1,4 +1,4 @@
-# Alertmanager's API has no authentication: only vmalert (alerts in) and kubbot (!problems) may
+# Alertmanager's API has no authentication: only vmalert and kubbot (their alerts in, and !problems) may
 # reach it. Its config reloader calls it on localhost, which no policy sees. It sends only to
 # kubbot's webhook.
 apiVersion: cilium.io/v2
