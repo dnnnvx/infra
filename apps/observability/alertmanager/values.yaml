@@ -1,0 +1,48 @@
+# Groups, deduplicates, repeats and silences vmalert's alerts before kubbot posts them to Matrix.
+# One replica: its PVC keeps silences and the notification log (what was already sent) across
+# restarts, so a restart neither forgets a maintenance window nor re-sends every open alert.
+image:
+  tag: "v0.35.1@sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09"
+# No peers: an empty listen address turns gossip clustering off (nothing to talk to).
+extraArgs:
+  cluster.listen-address: ""
+persistence:
+  enabled: true
+  size: 50Mi
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 64Mi
+configmapReload:
+  image:
+    tag: "v0.96.0@sha256:02d6d5a3370df886addab82bc6c117c7b103899964e886d919a12bdd3a775a2d"
+  resources:
+    requests:
+      cpu: 5m
+      memory: 16Mi
+    limits:
+      memory: 32Mi
+config:
+  route:
+    # TEMPORARY: discards until kubbot's webhook exists (task 7e step 2); vmalert still also sends
+    # to kubbot directly meanwhile.
+    receiver: discard
+    # One Matrix message per incident: a node going down is one group per alert kind, not a post
+    # per pod.
+    group_by: [alertname, namespace]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 24h
+    routes:
+      # kubbot's dead-man's switch needs a steady beat, not a 24h repeat.
+      - matchers: ['alertname="Watchdog"']
+        receiver: discard
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 1m
+      - matchers: ['severity="critical"']
+        repeat_interval: 4h
+  receivers:
+    - name: discard
