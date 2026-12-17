@@ -32,7 +32,10 @@ spec:
   matchImageReferences:
     - glob: 'ghcr.io/fluxcd/*'
     - glob: 'ghcr.io/controlplaneio-fluxcd/*'
-    - glob: 'ghcr.io/flux-iac/*'
+    # tofu-controller only: tf-runner (a pod per plan) is unsigned upstream (checked v0.16.2-v0.17.0,
+    # 2026-12-17), so its check could never pass and each failed keyless verify OOMKilled an admission
+    # replica. Re-add it here once upstream signs it.
+    - glob: 'ghcr.io/flux-iac/tofu-controller*'
     - glob: 'ghcr.io/cloudnative-pg/*'
     - glob: 'quay.io/piraeusdatastore/*'
     - glob: 'quay.io/cilium/cilium*'
@@ -131,7 +134,7 @@ spec:
         variables.images.filter(i, i.startsWith("ghcr.io/controlplaneio-fluxcd/")).all(i, verifyImageSignatures(i, [attestors.fluxoperator]) > 0)
       message: 'Flux Operator image is not signed by its project (^https://github\.com/controlplaneio-fluxcd/)'
     - expression: >-
-        variables.images.filter(i, i.startsWith("ghcr.io/flux-iac/")).all(i, verifyImageSignatures(i, [attestors.tofucontroller]) > 0)
+        variables.images.filter(i, i.startsWith("ghcr.io/flux-iac/tofu-controller")).all(i, verifyImageSignatures(i, [attestors.tofucontroller]) > 0)
       message: 'tofu-controller image is not signed by its project (^https://github\.com/flux-iac/)'
     - expression: >-
         variables.images.filter(i, i.startsWith("ghcr.io/cloudnative-pg/")).all(i, verifyImageSignatures(i, [attestors.cnpg]) > 0)
