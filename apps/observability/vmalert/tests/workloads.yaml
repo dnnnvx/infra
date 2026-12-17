@@ -57,6 +57,21 @@ tests:
           - exp_labels: {severity: warning, namespace: n, pod: fast, container: c, uid: w}
             exp_annotations:
               summary: "`n/fast` container `c` restarted 5 times in the last 6 hours"
+  # A deleted pod's alert ends with its series, not 6 hours later.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="gone", container="c", uid="x"}'
+        values: '0 1 2 3 4 5 stale'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: gone, container: c, uid: x}
+            exp_annotations:
+              summary: "`n/gone` container `c` restarted 5 times in the last 6 hours"
+      - eval_time: 7m
+        alertname: ContainerRestarting
+        exp_alerts: []
   # A failed one-off Job alerts; a CronJob's failed Job is CronJobNotSucceeding's.
   - interval: 1m
     input_series:

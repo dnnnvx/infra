@@ -51,12 +51,17 @@ groups:
       # A fast loop still fires at its 4th restart; the cost is resolving up to 6h after it stops.
       # No `reason` label (kubsage's `!debug` needs one): joining kube_pod_container_status_last_terminated_reason
       # would drop every container without that series, i.e. miss alerts.
+      # The `and` with the instant series ends it once the pod is gone (its series stops): increase() over 6h alone
+      # kept a deleted pod firing for 6 hours. increase() extrapolates (5.015 restarts): the summary rounds.
       - alert: ContainerRestarting
-        expr: increase(kube_pod_container_status_restarts_total[6h]) > 3
+        expr: |
+          increase(kube_pod_container_status_restarts_total[6h]) > 3
+          and on (uid, container)
+          kube_pod_container_status_restarts_total
         labels:
           severity: warning
         annotations:
-          summary: "`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` restarted {{ $value | humanize }} times in the last 6 hours"
+          summary: "`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` restarted {{ $value | printf \"%.0f\" }} times in the last 6 hours"
       # A one-off Job stays failed until someone deletes it, which is the action wanted. CronJobs' Jobs are left to
       # CronJobNotSucceeding: their failed history outlives later successes.
       - alert: JobFailed
