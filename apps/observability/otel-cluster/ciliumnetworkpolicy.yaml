@@ -58,11 +58,21 @@ spec:
         - ports:
             - port: "9402"
               protocol: TCP
-    # GreptimeDB's Service port 4000 lands on the pod's API server, 4006
+    # GreptimeDB's Service port 4000 lands on the pod's API server, 4006; greptimedb-metrics on its
+    # main server, 4000
     - toEndpoints:
         - matchLabels:
             app.kubernetes.io/name: greptimedb-standalone
       toPorts:
         - ports:
             - port: "4006"
+              protocol: TCP
+            - port: "4000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: alertmanager
+      toPorts:
+        - ports:
+            - port: "9093"
               protocol: TCP

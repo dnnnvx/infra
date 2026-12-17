@@ -1,0 +1,15 @@
+# The chart's Service maps 4000 to the pod's API server (4006), which has no /metrics; this one
+# reaches the main server for the collector. Its network policy admits only GET /metrics there.
+apiVersion: v1
+kind: Service
+metadata:
+  name: greptimedb-metrics
+  namespace: observability
+spec:
+  selector:
+    app.kubernetes.io/name: greptimedb-standalone
+  ports:
+    - name: metrics
+      port: 4000
+      targetPort: 4000
+      protocol: TCP

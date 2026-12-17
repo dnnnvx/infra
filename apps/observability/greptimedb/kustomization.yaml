@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: observability
 resources:
   - ciliumnetworkpolicy.yaml
+  - service-metrics.yaml
   - repository.yaml
   - release.yaml
   - secrets.yaml

@@ -1,7 +1,8 @@
 # GreptimeDB calls nothing (local file storage, telemetry off): the empty egress rule (`- {}`) puts it
 # in default deny without allowing anything. Each client gets an ingress rule on 4006 only: the chart's
 # Service maps its port 4000 to the pod's dedicated API server (4006, only /v1 and the dashboard). The
-# main server on 4000 (/health, /metrics, debug endpoints) stays reachable only by kubelet's probes.
+# main server on 4000 (/health, /metrics, debug endpoints that change the log level or profile) admits
+# the collector for GET /metrics only, checked by Cilium's Envoy (a layer 7 rule), and kubelet's probes.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -24,6 +25,18 @@ spec:
         - ports:
             - port: "4006"
               protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: /metrics
   egress:
     - {}
 ---
