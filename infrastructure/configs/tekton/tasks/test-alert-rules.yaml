@@ -1,0 +1,48 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: test-alert-rules
+  namespace: tekton-ci
+spec:
+  description: >-
+    Parses the vmalert rule files with the vmalert that runs them (-dryRun: its own
+    template functions), then checks them and runs their unit tests with promtool.
+    Prometheus semantics only: GreptimeDB's PromQL differs, so each new rule still
+    needs a forced case on the cluster.
+  params:
+    - name: path
+      type: string
+      default: apps/observability/vmalert
+      description: Directory with rules/ and tests/, relative to the repository root.
+    - name: subdirectory
+      type: string
+      default: source
+      description: Where git-clone put the repository inside the source workspace.
+  workspaces:
+    - name: source
+      readOnly: true
+  steps:
+    # Same image as apps/observability/vmalert/deployment.yaml: bump both together
+    - name: vmalert
+      image: docker.io/victoriametrics/vmalert:v1.158.0@sha256:1c6ba1e3f3e627f8220f5e694ee15882958c0369b14bf2affc0d5058479950f1
+      workingDir: $(workspaces.source.path)/$(params.subdirectory)/$(params.path)
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      script: |
+        #!/bin/sh
+        set -eu
+        /vmalert-prod '-rule=rules/*.yaml' -dryRun
+    - name: promtool
+      image: quay.io/prometheus/prometheus:v3.17.0
+      workingDir: $(workspaces.source.path)/$(params.subdirectory)/$(params.path)
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      script: |
+        #!/bin/sh
+        set -eu
+        promtool check rules rules/*.yaml
+        promtool test rules tests/*.yaml

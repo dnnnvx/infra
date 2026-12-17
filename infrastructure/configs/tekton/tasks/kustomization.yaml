@@ -9,6 +9,7 @@ resources:
   - scan-source.yaml
   - release-image.yaml
   - validate-manifests.yaml
+  - test-alert-rules.yaml
   - lint-tofu.yaml
   - checkov.yaml
   - trufflehog.yaml

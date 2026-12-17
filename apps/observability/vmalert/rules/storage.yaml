@@ -1,0 +1,31 @@
+# Only mounted volumes report stats (the kubelet measures what it mounted). Grouped by PVC: `instance` is the node,
+# and a pod moving to another node would make the same full volume a new alert.
+# Warning and critical don't overlap: crossing 5% escalates one alert instead of adding a second.
+groups:
+  - name: storage
+    rules:
+      - alert: PVCFilling
+        expr: |
+          max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes) < 0.15
+          and
+          max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes) >= 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PVC `{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}` has {{ $value | humanizePercentage }} free"
+      - alert: PVCFilling
+        expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes) < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PVC `{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}` has {{ $value | humanizePercentage }} free: writes fail soon"
+      # Out of inodes, writes fail with free bytes left (many small files: caches, maildirs).
+      - alert: PVCOutOfInodes
+        expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_inodes_free / kubelet_volume_stats_inodes) < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PVC `{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}` has {{ $value | humanizePercentage }} of its inodes free"

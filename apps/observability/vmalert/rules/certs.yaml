@@ -1,0 +1,23 @@
+# cert-manager renews by itself (a third of the lifetime before expiry, ~30 days for Let's Encrypt): an alert means
+# renewal has been failing for weeks. A fixed 7 days fits any lifetime over 21 days.
+groups:
+  - name: certs
+    rules:
+      # `timestamp()` is the evaluation's "now": GreptimeDB rejects `vector(time())`.
+      - alert: CertificateExpiring
+        expr: |
+          certmanager_certificate_expiration_timestamp_seconds
+            - timestamp(certmanager_certificate_expiration_timestamp_seconds) < 604800
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "certificate `{{ $labels.namespace }}/{{ $labels.name }}` expires in {{ $value | humanizeDuration }}: renewal is failing"
+      # A new certificate that was never issued has no expiry to watch: its HTTPS is broken from the start.
+      - alert: CertificateNotReady
+        expr: certmanager_certificate_ready_status{condition="False"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "certificate `{{ $labels.namespace }}/{{ $labels.name }}` isn't Ready (issuer `{{ $labels.issuer_name }}`): `kubectl describe certificate` says why"

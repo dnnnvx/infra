@@ -61,6 +61,15 @@ config:
             sample_limit: 1000
             static_configs:
               - targets: ["vmalert.observability.svc.cluster.local:8880"]
+          # 123 samples, of which the rules read only the ~10 per-certificate ones (expiry, Ready)
+          - job_name: cert-manager
+            sample_limit: 50
+            static_configs:
+              - targets: ["cert-manager.cert-manager.svc.cluster.local:9402"]
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: certmanager_certificate_.+
+                action: keep
           # Kept after drops: 0.6k–0.75k samples per node
           - job_name: kubelet
             sample_limit: 1200
@@ -137,6 +146,9 @@ config:
       # one extra series per target holding resource attributes nobody queries
       target_info:
         enabled: false
+      # otel_scope_name/version labels on every series: noise, and the version changes on every collector upgrade,
+      # which would give every firing alert a new identity (kubbot posts it again, the old post never resolves)
+      disable_scope_info: true
   extensions:
     basic_auth/greptimedb:
       client_auth:

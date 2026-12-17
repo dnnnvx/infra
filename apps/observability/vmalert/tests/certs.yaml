@@ -1,0 +1,25 @@
+rule_files: [../rules/certs.yaml]
+evaluation_interval: 1m
+tests:
+  # Expiry in seconds: 5 days after t=0 fires, 20 days doesn't.
+  - interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="n", name="soon", issuer_name="le", issuer_kind="ClusterIssuer", issuer_group="cert-manager.io"}'
+        values: '432000x20'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="n", name="fine", issuer_name="le", issuer_kind="ClusterIssuer", issuer_group="cert-manager.io"}'
+        values: '1728000x20'
+      - series: 'certmanager_certificate_ready_status{namespace="n", name="new", condition="False", issuer_name="le", issuer_kind="ClusterIssuer", issuer_group="cert-manager.io"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: n, name: soon, issuer_name: le, issuer_kind: ClusterIssuer, issuer_group: cert-manager.io}
+            exp_annotations:
+              summary: "certificate `n/soon` expires in 4d 23h 50m 0s: renewal is failing"
+      - eval_time: 61m
+        alertname: CertificateNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, name: new, condition: "False", issuer_name: le, issuer_kind: ClusterIssuer, issuer_group: cert-manager.io}
+            exp_annotations:
+              summary: "certificate `n/new` isn't Ready (issuer `le`): `kubectl describe certificate` says why"

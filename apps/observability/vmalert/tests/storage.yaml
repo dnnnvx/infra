@@ -1,0 +1,41 @@
+rule_files: [../rules/storage.yaml]
+evaluation_interval: 1m
+tests:
+  # 10% free: warning. The pod moves from n1 to n2 meanwhile: still one alert. Then 3% free: critical, and the
+  # warning resolves.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="n", persistentvolumeclaim="data", instance="n1"}'
+        values: '100x10'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="n", persistentvolumeclaim="data", instance="n1"}'
+        values: '10x10'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="n", persistentvolumeclaim="data", instance="n2"}'
+        values: '_x11 100x30'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="n", persistentvolumeclaim="data", instance="n2"}'
+        values: '_x11 10x14 3x15'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PVCFilling
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, persistentvolumeclaim: data}
+            exp_annotations:
+              summary: "PVC `n/data` has 10% free"
+      - eval_time: 35m
+        alertname: PVCFilling
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: n, persistentvolumeclaim: data}
+            exp_annotations:
+              summary: "PVC `n/data` has 3% free: writes fail soon"
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_inodes{namespace="n", persistentvolumeclaim="cache", instance="n1"}'
+        values: '1000x10'
+      - series: 'kubelet_volume_stats_inodes_free{namespace="n", persistentvolumeclaim="cache", instance="n1"}'
+        values: '20x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PVCOutOfInodes
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: n, persistentvolumeclaim: cache}
+            exp_annotations:
+              summary: "PVC `n/cache` has 2% of its inodes free"

@@ -1,0 +1,40 @@
+rule_files: [../rules/workloads.yaml]
+# Evaluated at the samples: with 10m between samples, a 1m evaluation would see gaps (5m lookback) that reset `for:`.
+evaluation_interval: 10m
+tests:
+  # Timestamps in seconds.
+  - interval: 10m
+    input_series:
+      # Every 10 minutes, every run failing: the schedule moves on, the last success doesn't.
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="n", cronjob="often"}'
+        values: '0+600x15'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="n", cronjob="often"}'
+        values: '30x15'
+      # Daily, healthy: the run at 2h takes under 10 minutes.
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="n", cronjob="daily"}'
+        values: '0x11 7200x4'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="n", cronjob="daily"}'
+        values: '100x12 7300x3'
+      # Never succeeded.
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="n", cronjob="new"}'
+        values: '0x15'
+      # Never succeeded, but suspended.
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="n", cronjob="paused"}'
+        values: '0x15'
+      - series: 'kube_cronjob_spec_suspend{namespace="n", cronjob="paused"}'
+        values: '1x15'
+      - series: 'kube_cronjob_spec_suspend{namespace="n", cronjob="often"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: CronJobNotSucceeding
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: CronJobNotSucceeding
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, cronjob: often}
+            exp_annotations:
+              summary: "CronJob `n/often` hasn't succeeded since its last schedule, over an hour ago"
+          - exp_labels: {severity: warning, namespace: n, cronjob: new}
+            exp_annotations:
+              summary: "CronJob `n/new` hasn't succeeded since its last schedule, over an hour ago"

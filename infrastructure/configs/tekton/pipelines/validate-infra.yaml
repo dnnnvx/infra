@@ -5,8 +5,8 @@ metadata:
   namespace: tekton-ci
 spec:
   description: >-
-    Validates a commit of this repository: Flux builds + kubeconform, tofu fmt + tflint,
-    checkov and trufflehog, in parallel after the clone. Read-only: deploys nothing.
+    Validates a commit of this repository: Flux builds + kubeconform, alert rule tests,
+    tofu fmt + tflint, checkov and trufflehog, in parallel after the clone. Read-only: deploys nothing.
   params:
     - name: repo-url
       type: string
@@ -50,6 +50,14 @@ spec:
         - clone
       taskRef:
         name: validate-manifests
+      workspaces:
+        - name: source
+          workspace: source
+    - name: alert-rules
+      runAfter:
+        - clone
+      taskRef:
+        name: test-alert-rules
       workspaces:
         - name: source
           workspace: source

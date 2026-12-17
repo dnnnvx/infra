@@ -46,6 +46,8 @@
             kubernetes-helm
             kustomize
             kubeconform
+            # promtool: `just test-rules`
+            prometheus.cli
             nmap
             just
             fluxcd

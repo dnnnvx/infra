@@ -1,0 +1,82 @@
+# Symptoms a client sees: no replica serving (Down, critical) or fewer than asked for (Degraded, warning). The two
+# don't overlap, so a workload going from degraded to down is one alert escalating, not two at once.
+groups:
+  - name: workloads
+    rules:
+      - alert: DeploymentDown
+        expr: (kube_deployment_status_replicas_available == 0) and on (namespace, deployment) (kube_deployment_spec_replicas > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Deployment `{{ $labels.namespace }}/{{ $labels.deployment }}` has no available replica"
+      # 15m: a rollout or a node drain dips below desired for a few minutes.
+      - alert: DeploymentDegraded
+        expr: (kube_deployment_status_replicas_available > 0) < on (namespace, deployment) kube_deployment_spec_replicas
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Deployment `{{ $labels.namespace }}/{{ $labels.deployment }}` has {{ $value }} available replicas, fewer than desired"
+      - alert: StatefulSetDown
+        expr: (kube_statefulset_status_replicas_available == 0) and on (namespace, statefulset) (kube_statefulset_replicas > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StatefulSet `{{ $labels.namespace }}/{{ $labels.statefulset }}` has no available replica"
+      - alert: StatefulSetDegraded
+        expr: (kube_statefulset_status_replicas_available > 0) < on (namespace, statefulset) kube_statefulset_replicas
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "StatefulSet `{{ $labels.namespace }}/{{ $labels.statefulset }}` has {{ $value }} available replicas, fewer than desired"
+      - alert: DaemonSetDown
+        expr: (kube_daemonset_status_number_available == 0) and on (namespace, daemonset) (kube_daemonset_status_desired_number_scheduled > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DaemonSet `{{ $labels.namespace }}/{{ $labels.daemonset }}` runs on no node"
+      - alert: DaemonSetDegraded
+        expr: (kube_daemonset_status_number_available > 0) < on (namespace, daemonset) kube_daemonset_status_desired_number_scheduled
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DaemonSet `{{ $labels.namespace }}/{{ $labels.daemonset }}` is available on {{ $value }} nodes, fewer than scheduled"
+      # Catches what CrashLoopBackOff misses: a container that dies and runs for minutes each time. 6h, not 1h: on
+      # 2026-12-17 Kyverno's admission controller was OOM-killed every ~48 min (684 times in 23 days), ~1.2 an hour.
+      # A fast loop still fires at its 4th restart; the cost is resolving up to 6h after it stops.
+      # No `reason` label (kubsage's `!debug` needs one): joining kube_pod_container_status_last_terminated_reason
+      # would drop every container without that series, i.e. miss alerts.
+      - alert: ContainerRestarting
+        expr: increase(kube_pod_container_status_restarts_total[6h]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` restarted {{ $value | humanize }} times in the last 6 hours"
+      # A one-off Job stays failed until someone deletes it, which is the action wanted. CronJobs' Jobs are left to
+      # CronJobNotSucceeding: their failed history outlives later successes.
+      - alert: JobFailed
+        expr: kube_job_failed{condition="true"} == 1 unless on (namespace, job_name) kube_job_owner{owner_kind="CronJob"}
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job `{{ $labels.namespace }}/{{ $labels.job_name }}` failed"
+      # Scheduled since its last success (or never succeeded) for an hour: failing, or stuck running. Fits any
+      # schedule: a normal run ends, and resets this, within the hour. Suspended CronJobs are left out.
+      - alert: CronJobNotSucceeding
+        expr: |
+          (
+            (kube_cronjob_status_last_schedule_time - on (namespace, cronjob) kube_cronjob_status_last_successful_time > 0)
+            or
+            (kube_cronjob_status_last_schedule_time unless on (namespace, cronjob) kube_cronjob_status_last_successful_time)
+          )
+          unless on (namespace, cronjob) (kube_cronjob_spec_suspend == 1)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "CronJob `{{ $labels.namespace }}/{{ $labels.cronjob }}` hasn't succeeded since its last schedule, over an hour ago"

@@ -65,7 +65,7 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 - **Network:** clients reach GreptimeDB through the Service on port 4000, which lands on the pod's HTTP API server (4006). Each client has an ingress rule in `apps/observability/greptimedb/ciliumnetworkpolicy.yaml`; the main server (health, metrics, debug endpoints) is reachable by kubelet probes only.
 - **kube-state-metrics** (`apps/observability/kube-state-metrics/`): exposes the state of Kubernetes objects as metrics. It only watches the resources the rules need: the default list includes Secrets and ConfigMaps, and `list` on those returns their contents.
 - **vmalert** (`apps/observability/vmalert/`): evaluates the rules in `rules/` every 30 s against GreptimeDB's PromQL API, as the `vmalert` user (`rw`: it also writes its alert state, `ALERTS` and `ALERTS_FOR_STATE`, and reads it back at startup so a restart doesn't reset `for:` timers). A plain Deployment, configured only by flags. It sends what fires to kubbot (`kubbot.kubbot.svc:9093`, Alertmanager's `/api/v2/alerts`) with a bearer token; kubbot posts it to the ops room and alerts when the always-firing Watchdog stops arriving.
-- **otel-cluster** (`apps/observability/otel-cluster/`): an OpenTelemetry Collector (contrib) Deployment that scrapes every 30 s and remote-writes to GreptimeDB. It accepts no incoming connections.
+- **otel-cluster** (`apps/observability/otel-cluster/`): an OpenTelemetry Collector (contrib) Deployment that scrapes every 30 s (kubelets and cAdvisor, kube-state-metrics, vmalert, cert-manager, itself) and remote-writes to GreptimeDB. It accepts no incoming connections.
 
 ### Decisions
 
@@ -85,6 +85,31 @@ Every distinct label combination is a series GreptimeDB indexes and keeps in mem
 - **`metricDenylist`** in kube-state-metrics stops it from generating metrics nobody reads.
 
 Relabel regexes are fully anchored and RE2 has no negative lookahead, so "drop everything except X" uses a temporary `__tmp_*` label that a later rule tests and a final `labeldrop` removes.
+
+## Alerts
+
+The rules alert on symptoms someone has to act on, not on every cause. Critical means something is down or about to be; warning means degraded, or broken in a way that hurts later.
+
+| Rule | Severity | Fires when |
+|---|---|---|
+| `RuleEvaluationFailing` | critical | a rule errors in more than half of its last 20 evaluations: it can't fire |
+| `TargetDown` | critical | a scrape target fails for 5 m: every rule on its metrics is blind |
+| `MetricsMissing` | critical | no `up` series at all for 5 m: the collector or its write path is down |
+| `NodeNotReady` | critical | a node isn't Ready for 5 m |
+| `NodeUnderPressure` | warning | a node has Memory, Disk or PID pressure for 5 m (the kubelet evicts pods) |
+| `DeploymentDown`, `StatefulSetDown`, `DaemonSetDown` | critical | no available replica for 5 m, while some are desired |
+| `DeploymentDegraded`, `StatefulSetDegraded`, `DaemonSetDegraded` | warning | fewer available than desired, but not zero, for 15 m |
+| `ContainerRestarting` | warning | more than 3 restarts in 6 hours: a fast crash loop, or a slow steady one such as an OOM kill every 48 minutes |
+| `JobFailed` | warning | a Job not owned by a CronJob failed (until it's deleted) |
+| `CronJobNotSucceeding` | warning | no success since the last schedule for an hour (failing or stuck), suspended ones excepted |
+| `PVCFilling` | warning, critical | a mounted PVC under 15 % free for 15 m, under 5 % for 5 m |
+| `PVCOutOfInodes` | critical | under 5 % of a mounted PVC's inodes free for 5 m |
+| `CertificateExpiring` | critical | a certificate expires within 7 days: cert-manager renews at a third of the lifetime (~30 days for Let's Encrypt), so renewal has been failing for weeks |
+| `CertificateNotReady` | warning | a certificate isn't Ready for an hour, e.g. never issued |
+
+The always-firing `Watchdog` is never posted: kubbot alerts when it stops arriving. Pairs such as degraded and down, or the two `PVCFilling` severities, don't overlap, so a worsening problem escalates one alert instead of adding a second.
+
+An alert's identity in kubbot is its label set, so rules keep labels that change for the same problem out of their result: `PVCFilling` groups by PVC because `instance` is the node and the pod can move, and the collector drops the `otel_scope_*` labels (`disable_scope_info`) because their version changes with every collector upgrade.
 
 ## Operating
 
@@ -106,11 +131,21 @@ A port-forward goes through the API server, so it bypasses the network policies;
 
 ### Add or change a rule
 
-Rules are standard Prometheus rule files in `apps/observability/vmalert/rules/`; a new file also goes in that directory's `configMapGenerator`. The generated ConfigMap name changes with its content, so a push rolls the vmalert pod, and a broken file keeps the new pod from starting while the old one keeps evaluating. Check a file before pushing:
+Rules are standard Prometheus rule files in `apps/observability/vmalert/rules/`; a new file also goes in that directory's `configMapGenerator`. The generated ConfigMap name changes with its content, so a push rolls the vmalert pod, and a broken file keeps the new pod from starting while the old one keeps evaluating.
+
+Each rule gets a unit test in `tests/` (`promtool test rules` format), covering the cases that would silently go wrong: the boundary, what must not fire, and labels that must stay stable. Run them, the same way CI's `test-alert-rules` task does:
+
+```sh
+just test-rules
+```
+
+CI also parses the files with the vmalert that runs them, whose template functions differ slightly from Prometheus'. Locally:
 
 ```sh
 podman run --rm -v "$PWD/apps/observability/vmalert/rules:/r:ro" docker.io/victoriametrics/vmalert:v1.158.0 '-rule=/r/*.yaml' -dryRun
 ```
+
+promtool knows Prometheus' PromQL, not GreptimeDB's, which passes about half of Prometheus' compliance tests. `vector(time())` fails there (use `timestamp(<series>)`, the scrape time: up to 30 s behind the clock), `absent_over_time` of a missing series returns nothing, and `first_over_time` doesn't exist. So after the push, check the rule evaluates on the cluster (empty `lastError` in vmalert's `/api/v1/rules`, below) and fire it once on a forced case. A rule that errors never fires; `RuleEvaluationFailing` reports it.
 
 To see what fires, port-forward and read vmalert's own API:
 

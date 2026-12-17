@@ -1,0 +1,77 @@
+rule_files: [../rules/workloads.yaml]
+evaluation_interval: 1m
+tests:
+  # 2 desired: 1 available is degraded after 15m, 0 is down after 5m and the degraded alert resolves.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{namespace="n", deployment="web"}'
+        values: '2x40'
+      - series: 'kube_deployment_status_replicas_available{namespace="n", deployment="web"}'
+        values: '2x5 1x20 0x14'
+      # Scaled to zero on purpose: never down.
+      - series: 'kube_deployment_spec_replicas{namespace="n", deployment="off"}'
+        values: '0x40'
+      - series: 'kube_deployment_status_replicas_available{namespace="n", deployment="off"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: DeploymentDegraded
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: DeploymentDegraded
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, deployment: web}
+            exp_annotations:
+              summary: "Deployment `n/web` has 1 available replicas, fewer than desired"
+      - eval_time: 33m
+        alertname: DeploymentDegraded
+        exp_alerts: []
+      - eval_time: 33m
+        alertname: DeploymentDown
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: n, deployment: web}
+            exp_annotations:
+              summary: "Deployment `n/web` has no available replica"
+  # Slow but steady (Kyverno's OOM every ~48 min) fires; a fast loop fires within minutes; one restart doesn't.
+  - interval: 12m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="slow", container="c", uid="u"}'
+        values: '0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 6 6 6 6 7 7 7'
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="once", container="c", uid="v"}'
+        values: '0 1x30'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: slow, container: c, uid: u}
+            exp_annotations:
+              summary: "`n/slow` container `c` restarted 7 times in the last 6 hours"
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="fast", container="c", uid="w"}'
+        values: '0 1 2 3 4 5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: fast, container: c, uid: w}
+            exp_annotations:
+              summary: "`n/fast` container `c` restarted 5 times in the last 6 hours"
+  # A failed one-off Job alerts; a CronJob's failed Job is CronJobNotSucceeding's.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{namespace="n", job_name="migrate", condition="true"}'
+        values: '1x5'
+      - series: 'kube_job_owner{namespace="n", job_name="migrate", owner_kind="<none>", owner_name="<none>", owner_is_controller="<none>"}'
+        values: '1x5'
+      - series: 'kube_job_failed{namespace="n", job_name="nightly-123", condition="true"}'
+        values: '1x5'
+      - series: 'kube_job_owner{namespace="n", job_name="nightly-123", owner_kind="CronJob", owner_name="nightly", owner_is_controller="true"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: JobFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, job_name: migrate, condition: "true"}
+            exp_annotations:
+              summary: "Job `n/migrate` failed"

@@ -10,4 +10,8 @@ configMapGenerator:
   - name: vmalert-rules
     namespace: observability
     files:
-      - rules/watchdog.yaml
+      - rules/meta.yaml
+      - rules/nodes.yaml
+      - rules/workloads.yaml
+      - rules/storage.yaml
+      - rules/certs.yaml

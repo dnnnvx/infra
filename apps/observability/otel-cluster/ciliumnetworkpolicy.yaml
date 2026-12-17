@@ -48,6 +48,16 @@ spec:
         - ports:
             - port: "8880"
               protocol: TCP
+    # cert-manager's controller metrics (its Service port = pod port)
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cert-manager
+            app.kubernetes.io/name: cert-manager
+            app.kubernetes.io/component: controller
+      toPorts:
+        - ports:
+            - port: "9402"
+              protocol: TCP
     # GreptimeDB's Service port 4000 lands on the pod's API server, 4006
     - toEndpoints:
         - matchLabels:

@@ -1,0 +1,40 @@
+# The alerting pipeline itself: without these, a broken rule or a dead scrape looks exactly like "all is well".
+groups:
+  - name: meta
+    rules:
+      # Dead man's switch: always firing, so kubbot can alarm when it stops arriving (vmalert, GreptimeDB or the
+      # path between them is down). Never silence it.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Always firing while the alerting pipeline works
+      # A rule that errors never fires, and GreptimeDB's PromQL rejects some expressions Prometheus accepts
+      # (vector(time())). More than half of the last 20 evaluations: a GreptimeDB blip isn't one alert per rule.
+      # The rule's name moves to `rule`: the series' own `alertname` would clash with this alert's.
+      - alert: RuleEvaluationFailing
+        expr: |
+          sum by (group, rule) (
+            label_replace(increase(vmalert_alerting_rules_errors_total[10m]), "rule", "$1", "alertname", "(.*)")
+          ) > 10
+        labels:
+          severity: critical
+        annotations:
+          summary: "rule `{{ $labels.rule }}` (group `{{ $labels.group }}`) fails to evaluate, so it can't fire: vmalert's `/api/v1/rules` shows the error"
+      - alert: TargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "can't scrape `{{ $labels.job }}` at `{{ $labels.instance }}`: every rule on its metrics is blind"
+      # `up` exists for every target, scraped or not: none at all means the collector or its write path is down.
+      # `or vector(0)` turns "no series" into a value, since a rule on missing data never fires.
+      - alert: MetricsMissing
+        expr: (count(up) or vector(0)) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "no scrape results reach GreptimeDB at all (collector or its remote write down): every metric rule is blind"

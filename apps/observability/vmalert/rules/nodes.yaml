@@ -1,0 +1,18 @@
+groups:
+  - name: nodes
+    rules:
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "node `{{ $labels.node }}` isn't Ready: its pods are rescheduled or down"
+      # The kubelet sets these before it evicts pods (e.g. DiskPressure under 10% free on the node's filesystem).
+      - alert: NodeUnderPressure
+        expr: kube_node_status_condition{condition=~"MemoryPressure|DiskPressure|PIDPressure", status="true"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node `{{ $labels.node }}` has {{ $labels.condition }}: the kubelet evicts pods until it clears"

@@ -155,6 +155,12 @@ renovate:
       | [$f, $d.depName, $d.currentValue, .newValue, .updateType] | @tsv' \
       /tmp/renovate.json | column -t
 
+# check the vmalert rules and run their unit tests (CI runs the same); a new rule still needs a forced case on
+# the cluster: promtool doesn't speak GreptimeDB's PromQL dialect
+test-rules:
+    promtool check rules apps/observability/vmalert/rules/*.yaml
+    promtool test rules apps/observability/vmalert/tests/*.yaml
+
 # validate the Flux entrypoints and every app (including disabled and CI-built ones)
 validate:
     #!/usr/bin/env bash
