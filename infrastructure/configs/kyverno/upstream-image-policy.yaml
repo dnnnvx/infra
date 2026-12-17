@@ -33,8 +33,7 @@ spec:
     - glob: 'ghcr.io/fluxcd/*'
     - glob: 'ghcr.io/controlplaneio-fluxcd/*'
     # tofu-controller only: tf-runner (a pod per plan) is unsigned upstream (checked v0.16.2-v0.17.0,
-    # 2026-12-17), so its check could never pass and each failed keyless verify OOMKilled an admission
-    # replica. Re-add it here once upstream signs it.
+    # 2026-12-17), so its check could never pass. Re-add it here once upstream signs it.
     - glob: 'ghcr.io/flux-iac/tofu-controller*'
     - glob: 'ghcr.io/cloudnative-pg/*'
     - glob: 'quay.io/piraeusdatastore/*'
