@@ -6,6 +6,12 @@ image:
 # No peers: an empty listen address turns gossip clustering off (nothing to talk to).
 extraArgs:
   cluster.listen-address: ""
+# kubbot's bearer token, as a file: the config only names the path.
+extraSecretMounts:
+  - name: kubbot-token
+    mountPath: /etc/alertmanager-kubbot
+    secretName: vmalert-kubbot
+    readOnly: true
 persistence:
   enabled: true
   size: 50Mi
@@ -26,9 +32,7 @@ configmapReload:
       memory: 32Mi
 config:
   route:
-    # TEMPORARY: discards until kubbot's webhook exists (task 7e step 2); vmalert still also sends
-    # to kubbot directly meanwhile.
-    receiver: discard
+    receiver: kubbot
     # One Matrix message per incident: a node going down is one group per alert kind, not a post
     # per pod.
     group_by: [alertname, namespace]
@@ -38,11 +42,28 @@ config:
     routes:
       # kubbot's dead-man's switch needs a steady beat, not a 24h repeat.
       - matchers: ['alertname="Watchdog"']
-        receiver: discard
+        receiver: kubbot-watchdog
         group_wait: 0s
         group_interval: 1m
         repeat_interval: 1m
       - matchers: ['severity="critical"']
         repeat_interval: 4h
   receivers:
-    - name: discard
+    # kubbot answers only once Matrix took the message: a failure is a 5xx, and Alertmanager
+    # retries it.
+    - name: kubbot
+      webhook_configs:
+        - url: http://kubbot.kubbot.svc.cluster.local:9093/webhook
+          send_resolved: true
+          # Keeps a message readable; kubbot says how many were left out.
+          max_alerts: 50
+          http_config:
+            authorization:
+              credentials_file: /etc/alertmanager-kubbot/token
+    - name: kubbot-watchdog
+      webhook_configs:
+        - url: http://kubbot.kubbot.svc.cluster.local:9093/watchdog
+          send_resolved: true
+          http_config:
+            authorization:
+              credentials_file: /etc/alertmanager-kubbot/token

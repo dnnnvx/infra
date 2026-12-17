@@ -40,7 +40,7 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
-            # vmalert's alerts (POST /api/v2/alerts, ALERTS_ADDR's default)
+            # Alertmanager's webhook (POST /webhook and /watchdog, ALERTS_ADDR's default)
             - name: alerts
               containerPort: 9093
               protocol: TCP
@@ -75,7 +75,10 @@ spec:
               value: "!hcNOO-kFitB4fJ15jq8k5Ju5H56mGzLYXIIdbuhJvXM"
             - name: KUBSAGE_URL
               value: http://kubsage.kubsage.svc.cluster.local:8080
-            # Turns the alerts receiver on; vmalert sends the same token (apps/observability/vmalert/secret.yaml)
+            # !problems lists the rule alerts Alertmanager has
+            - name: ALERTMANAGER_URL
+              value: http://alertmanager.observability.svc.cluster.local:9093
+            # Turns the alerts receiver on; Alertmanager sends the same token (apps/observability/vmalert/secret.yaml)
             - name: ALERTS_TOKEN
               valueFrom:
                 secretKeyRef:

@@ -1,6 +1,6 @@
-# Alertmanager's API has no authentication: only vmalert may reach it (kubbot joins in task 7e
-# step 2). Its config reloader calls it on localhost, which no policy sees. No egress but DNS
-# until it has a receiver to send to.
+# Alertmanager's API has no authentication: only vmalert (alerts in) and kubbot (!problems) may
+# reach it. Its config reloader calls it on localhost, which no policy sees. It sends only to
+# kubbot's webhook.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -14,6 +14,9 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: vmalert
+        - matchLabels:
+            io.kubernetes.pod.namespace: kubbot
+            app.kubernetes.io/name: kubbot
       toPorts:
         - ports:
             - port: "9093"
@@ -28,4 +31,12 @@ spec:
             - port: "53"
               protocol: UDP
             - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kubbot
+            app.kubernetes.io/name: kubbot
+      toPorts:
+        - ports:
+            - port: "9093"
               protocol: TCP

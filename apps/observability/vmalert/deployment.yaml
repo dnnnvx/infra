@@ -48,15 +48,9 @@ spec:
             - -remoteRead.basicAuth.usernameFile=/etc/vmalert/greptimedb/username
             - -remoteRead.basicAuth.passwordFile=/etc/vmalert/greptimedb/password
             - -remoteRead.headers=Content-Type:application/x-www-form-urlencoded
-            # kubbot implements Alertmanager's API; vmalert appends /api/v2/alerts
-            - -notifier.url=http://kubbot.kubbot.svc.cluster.local:9093
-            - -notifier.bearerTokenFile=/etc/vmalert/kubbot/token
-            # TEMPORARY (task 7e): also to Alertmanager while its receiver discards, so Matrix keeps
-            # working until kubbot reads Alertmanager's webhook. The empty token is required: a single
-            # -notifier.bearerTokenFile value applies to every -notifier.url, which would hand kubbot's
-            # token to Alertmanager.
+            # vmalert appends /api/v2/alerts. No auth: Alertmanager's network policy admits only vmalert
+            # and kubbot.
             - -notifier.url=http://alertmanager.observability.svc.cluster.local:9093
-            - -notifier.bearerTokenFile=
           ports:
             - name: http
               containerPort: 8880
@@ -89,9 +83,6 @@ spec:
             - name: greptimedb
               mountPath: /etc/vmalert/greptimedb
               readOnly: true
-            - name: kubbot
-              mountPath: /etc/vmalert/kubbot
-              readOnly: true
       volumes:
         # Generated with a hash suffix: a rules change rolls the pod, and a broken file keeps the new pod from
         # starting (visible) instead of being skipped by a hot reload (silent)
@@ -102,6 +93,3 @@ spec:
         - name: greptimedb
           secret:
             secretName: greptimedb-vmalert
-        - name: kubbot
-          secret:
-            secretName: vmalert-kubbot
