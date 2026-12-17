@@ -51,6 +51,12 @@ spec:
             # kubbot implements Alertmanager's API; vmalert appends /api/v2/alerts
             - -notifier.url=http://kubbot.kubbot.svc.cluster.local:9093
             - -notifier.bearerTokenFile=/etc/vmalert/kubbot/token
+            # TEMPORARY (task 7e): also to Alertmanager while its receiver discards, so Matrix keeps
+            # working until kubbot reads Alertmanager's webhook. The empty token is required: a single
+            # -notifier.bearerTokenFile value applies to every -notifier.url, which would hand kubbot's
+            # token to Alertmanager.
+            - -notifier.url=http://alertmanager.observability.svc.cluster.local:9093
+            - -notifier.bearerTokenFile=
           ports:
             - name: http
               containerPort: 8880

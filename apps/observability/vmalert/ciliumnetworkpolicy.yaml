@@ -1,5 +1,5 @@
 # vmalert reads from and writes its alert state to GreptimeDB, and is scraped by the cluster collector.
-# It sends its alerts to kubbot. Nothing else in or out.
+# It sends its alerts to kubbot and Alertmanager. Nothing else in or out.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -36,6 +36,13 @@ spec:
       toPorts:
         - ports:
             - port: "4006"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: alertmanager
+      toPorts:
+        - ports:
+            - port: "9093"
               protocol: TCP
     # kubbot's alerts receiver (Service port = pod port)
     - toEndpoints:
