@@ -8,7 +8,7 @@ The list of sources follows [Security logging in Kubernetes](https://blog.marcol
 
 | Source | What it answers | How it is collected here | Status |
 |---|---|---|---|
-| Metrics (kubelet, cAdvisor, kube-state-metrics) | Restarts, OOM kills, Pending pods, PVCs filling, node pressure | `otel-cluster` scrapes them, remote write to GreptimeDB `metrics` | Collected |
+| Metrics (kubelet, cAdvisor, kube-state-metrics, and the platform components) | Restarts, OOM kills, Pending pods, PVCs filling, node pressure; reconcile failures, policy results, CI runs, database replication and backups | `otel-cluster` scrapes them, remote write to GreptimeDB `metrics` | Collected, except Cilium and the control plane |
 | API audit log | Who called the API, from where, with what result: secret reads, RBAC changes, `exec` | Talos writes it on the control-plane node; the log agent reads the file into `audit` | Policy in place, not collected yet |
 | Container logs | Application errors, and what apps print (including secrets they shouldn't) | Agent DaemonSet reads `/var/log/pods` into `logs` | Planned |
 | Kubernetes Events | Failed scheduling, image pull errors, failed mounts: incident timelines | `otel-cluster` watches Events into `logs` (the API server deletes them after one hour) | Planned |
@@ -53,25 +53,42 @@ Even with every source collected, these stay invisible or partial:
 flowchart LR
   kubelet[kubelet / cAdvisor] --> collector[otel-cluster]
   ksm[kube-state-metrics] --> collector
+  platform[Flux, Kyverno, Tekton, CNPG, …] --> collector
   collector -- remote write --> greptime[(GreptimeDB)]
   vmalert -- PromQL --> greptime
-  vmalert -- "/api/v2/alerts" --> kubbot
+  vmalert -- "/api/v2/alerts" --> alertmanager[Alertmanager]
+  kubbot -- "own checks: /api/v2/alerts" --> alertmanager
+  alertmanager -- webhook --> kubbot
+  kubbot --> matrix[Matrix ops room]
 ```
 
 Everything except the log agent runs in the `observability` namespace (PodSecurity `restricted`), deployed by its own Flux Kustomization from `apps/observability/` so a broken component can't block the rest of the cluster. The log agent needs `hostPath`, which even `baseline` forbids, so it will get its own namespace.
 
 - **GreptimeDB** (`apps/observability/greptimedb/`): one standalone replica storing files on a `piraeus-scratch` volume. Losing the data with the node is accepted. One database per kind of data, each with its own TTL; the `greptimedb-bootstrap` CronJob creates them and keeps their TTLs in line with `bootstrap.sh`.
 - **Auth:** one user per client in the SOPS Secret `greptimedb-users`, with the least mode it needs (`wo` for writers, `ro` for readers). GreptimeDB reloads the file when the Secret changes.
-- **Network:** clients reach GreptimeDB through the Service on port 4000, which lands on the pod's HTTP API server (4006). Each client has an ingress rule in `apps/observability/greptimedb/ciliumnetworkpolicy.yaml`; the main server (health, metrics, debug endpoints) is reachable by kubelet probes only.
+- **Network:** clients reach GreptimeDB through the Service on port 4000, which lands on the pod's HTTP API server (4006). Each client has an ingress rule in `apps/observability/greptimedb/ciliumnetworkpolicy.yaml`. The main server on 4000 (health, metrics, debug endpoints that change the log level or profile) is reachable by kubelet probes and, through the `greptimedb-metrics` Service, by the collector for `GET /metrics` only.
 - **kube-state-metrics** (`apps/observability/kube-state-metrics/`): exposes the state of Kubernetes objects as metrics. It only watches the resources the rules need: the default list includes Secrets and ConfigMaps, and `list` on those returns their contents.
-- **vmalert** (`apps/observability/vmalert/`): evaluates the rules in `rules/` every 30 s against GreptimeDB's PromQL API, as the `vmalert` user (`rw`: it also writes its alert state, `ALERTS` and `ALERTS_FOR_STATE`, and reads it back at startup so a restart doesn't reset `for:` timers). A plain Deployment, configured only by flags. It sends what fires to kubbot (`kubbot.kubbot.svc:9093`, Alertmanager's `/api/v2/alerts`) with a bearer token; kubbot posts it to the ops room and alerts when the always-firing Watchdog stops arriving.
-- **otel-cluster** (`apps/observability/otel-cluster/`): an OpenTelemetry Collector (contrib) Deployment that scrapes every 30 s (kubelets and cAdvisor, kube-state-metrics, vmalert, cert-manager, itself) and remote-writes to GreptimeDB. It accepts no incoming connections.
+- **vmalert** (`apps/observability/vmalert/`): evaluates the rules in `rules/` every 30 s against GreptimeDB's PromQL API, as the `vmalert` user (`rw`: it also writes its alert state, `ALERTS` and `ALERTS_FOR_STATE`, and reads it back at startup so a restart doesn't reset `for:` timers). A plain Deployment, configured only by flags. It sends what fires to Alertmanager, without auth: Alertmanager's network policy admits only vmalert and kubbot.
+- **Alertmanager** (`apps/observability/alertmanager/`): one replica, its silences and notification log on a small PVC so a restart neither forgets a silence nor re-posts what was already posted. It groups by `alertname` and `namespace`, waits 30 s for a group to fill, and repeats a group every 24 h (4 h for critical). It posts to kubbot's webhook with a bearer token; the always-firing `Watchdog` has its own route to kubbot's `/watchdog`, repeated every minute. Its API has no authentication, so the network policy is the only access control, and the collector may only `GET /metrics` there.
+- **otel-cluster** (`apps/observability/otel-cluster/`): an OpenTelemetry Collector (contrib) Deployment that scrapes every 30 s and remote-writes to GreptimeDB. It accepts no incoming connections. Its scrape jobs:
+
+| Job | Targets | Found by |
+|---|---|---|
+| `kubelet`, `cadvisor` | every node's kubelet | node discovery |
+| `kube-state-metrics`, `vmalert`, `cert-manager`, `greptimedb`, `alertmanager`, `opentelemetry-collector` | one each | Service |
+| `kyverno` | both admission replicas and the reports controller | pods in `kyverno` |
+| `flux` | each controller and the operator | pods in `flux-system` |
+| `tekton` | pipelines controller, remote resolvers, Chains, triggers controller, each EventListener | Service |
+| `cnpg` | the operator, every Postgres instance and pooler | pods in `cnpg-system`, `bookorbit`, `norish` |
 
 ### Decisions
 
 - **Prometheus remote write, not OTLP, for metrics:** scraped Prometheus metrics stay Prometheus end to end, so names and the `job` and `instance` labels are exactly what PromQL rules expect. OTLP ingestion would translate names a second time and drop most resource attributes. Logs will use OTLP.
 - **Kubelet TLS isn't verified:** Talos kubelets serve self-signed certificates, so there is nothing to verify against (metrics-server does the same). Enabling kubelet serving-certificate rotation would fix both.
-- **No Alertmanager:** vmalert sends to kubbot, which implements Alertmanager's `/api/v2/alerts`. kubbot already deduplicates, reminds and survives restarts for its own checks, so every alert goes through one notification policy and shows up in `!problems`. Rules cover conditions (firing, then resolved) wherever a metric exists; one-off events such as CI runs stay kubbot notifications.
+- **Alertmanager for the notification policy, kubbot for Matrix:** grouping, repeats, silences and inhibition are Alertmanager's job, and reimplementing them in kubbot was most of its alert code. kubbot is a webhook receiver that posts one message per group and edits it as alerts join or resolve, plus what Alertmanager can't do: `!debug` through kubsage, `!problems`, and the Watchdog check. kubbot's own checks (stuck pods, Kyverno failures, invalid Cilium policies, tofu drift) send to Alertmanager like the rules, so everything is grouped and silenced the same way. Rules cover conditions (firing, then resolved) wherever a metric exists; one-off events such as CI runs stay kubbot notifications.
+- **Pod discovery per namespace, not cluster-wide:** targets with several pods (Kyverno, Flux, CNPG) are found by listing pods, which the collector may do only in the namespaces bound in `apps/observability/otel-cluster/discovery/rbac.yaml`. Listing pods cluster-wide would let it read every pod spec, including any secret put in a plain env var. The cost: a new app's CNPG cluster isn't scraped until its namespace is bound there and added to the `cnpg` job. A rule on CNPG `Cluster` objects without a scraped instance is planned, so that gap alerts instead of staying silent. Single-replica targets go through their Service and need no RBAC.
+- **One job per component, not an opt-in annotation:** with `prometheus.io/scrape`, any workload could have the collector scrape a port of its choosing and flood GreptimeDB, and all of them would share one sample limit and one set of drops. Here only what's named in git is scraped, each with its own limit.
+- **Layer 7 rules on unauthenticated ports:** GreptimeDB's main server and Alertmanager's API serve `/metrics` next to endpoints that change state (log level, profiling, silences). The collector's ingress rule there allows only `GET /metrics`, enforced by Cilium's Envoy. Ports that serve only metrics, such as Kyverno's 8000 or Tekton's 9090, get a plain port rule; their profiling ports stay closed.
 - **Rules drive the allowlist:** metrics have no severity level; "something went wrong" is computed from ordinary counters and gauges, often against their totals. So we keep what a rule or a real question uses and drop the rest, instead of keeping only error-looking metrics.
 
 ## Controlling cardinality
@@ -82,6 +99,7 @@ Every distinct label combination is a series GreptimeDB indexes and keeps in mem
 - **`metric_relabel_configs`** drop series after the scrape:
   - kubelet: histogram buckets and `kubernetes_feature_enabled`.
   - cAdvisor: system cgroups (except the root, which gives node totals), pod-level aggregates (except network, which only exists per pod), virtual network interfaces, three unused metric families, and the `id` and `name` labels, which change on every container restart.
+  - Every platform component (GreptimeDB, Alertmanager, Kyverno, Flux, Tekton, CNPG): histogram buckets, more than half of each endpoint. Their `_sum` and `_count` keep averages.
 - **`metricDenylist`** in kube-state-metrics stops it from generating metrics nobody reads.
 
 Relabel regexes are fully anchored and RE2 has no negative lookahead, so "drop everything except X" uses a temporary `__tmp_*` label that a later rule tests and a final `labeldrop` removes.
@@ -107,9 +125,9 @@ The rules alert on symptoms someone has to act on, not on every cause. Critical 
 | `CertificateExpiring` | critical | a certificate expires within 7 days: cert-manager renews at a third of the lifetime (~30 days for Let's Encrypt), so renewal has been failing for weeks |
 | `CertificateNotReady` | warning | a certificate isn't Ready for an hour, e.g. never issued |
 
-The always-firing `Watchdog` is never posted: kubbot alerts when it stops arriving. Pairs such as degraded and down, or the two `PVCFilling` severities, don't overlap, so a worsening problem escalates one alert instead of adding a second.
+The always-firing `Watchdog` is never posted: kubbot alerts when it stops arriving, which covers vmalert, GreptimeDB, Alertmanager and the network between them. Pairs such as degraded and down, or the two `PVCFilling` severities, don't overlap, so a worsening problem escalates one alert instead of adding a second.
 
-An alert's identity in kubbot is its label set, so rules keep labels that change for the same problem out of their result: `PVCFilling` groups by PVC because `instance` is the node and the pod can move, and the collector drops the `otel_scope_*` labels (`disable_scope_info`) because their version changes with every collector upgrade.
+An alert's identity in Alertmanager is its label set, so rules keep labels that change for the same problem out of their result: `PVCFilling` groups by PVC because `instance` is the node and the pod can move, and the collector drops the `otel_scope_*` labels (`disable_scope_info`) because their version changes with every collector upgrade.
 
 ## Operating
 
@@ -154,14 +172,33 @@ kubectl -n observability port-forward deploy/vmalert 18880:8880
 curl -s http://127.0.0.1:18880/api/v1/alerts
 ```
 
+### Silence an alert
+
+A silence mutes notifications for the alerts it matches, and `!problems` leaves them out. It doesn't stop the rule: the alert keeps firing in Alertmanager, and its resolution isn't posted while silenced either. From a machine with cluster access:
+
+```sh
+kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence add alertname=PodStuck namespace=example --duration=2h --author="$USER" --comment="why it's muted"
+kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence query
+kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence expire <id>
+```
+
+Match on the labels that identify the problem, never on `alertname` alone. Expire the silence once it's fixed instead of waiting for it to run out, so a recurrence isn't muted.
+
 ### Rotate the alerts token
 
-vmalert and kubbot share one bearer token, stored twice because a pod can only use Secrets of its own namespace: `apps/observability/vmalert/secret.yaml` (`token`) and `apps/kubbot/alerts-secret.yaml` (`ALERTS_TOKEN`, at least 32 characters). Set the same new value in both with `just edit-secret <file>` and push them in one commit. kubbot reads the env var only at startup, so restart both pods after the push (`kubectl -n kubbot rollout restart deploy/kubbot`, same for `observability/vmalert`). Until both have the new value, kubbot answers 401 and vmalert logs send errors.
+Alertmanager and kubbot share one bearer token, stored twice because a pod can only use Secrets of its own namespace: `apps/observability/vmalert/secret.yaml` (`token`, mounted by Alertmanager; the Secret keeps its old name because renaming means re-encrypting) and `apps/kubbot/alerts-secret.yaml` (`ALERTS_TOKEN`, at least 32 characters). Set the same new value in both with `just edit-secret <file>` and push them in one commit. kubbot reads the env var only at startup, so restart it after the push (`kubectl -n kubbot rollout restart deploy/kubbot`); Alertmanager reads the file at each send. Until both have the new value, kubbot answers 401 and Alertmanager retries.
 
 ### Change a retention
 
 Edit the TTLs in `apps/observability/greptimedb/bootstrap.sh`. The next CronJob run (every 10 minutes) applies them to the existing databases.
 
-### Values changes take up to 30 minutes
+### Values changes
 
-Helm values live in ConfigMaps with a fixed name, so a values change doesn't change the HelmRelease and helm-controller only applies it at its next interval. To apply it at once: `flux reconcile hr <name> -n observability`.
+Helm values live in ConfigMaps with a fixed name, so a values change doesn't change the HelmRelease. Each values ConfigMap carries `reconcile.fluxcd.io/watch: Enabled`, which makes helm-controller apply a change at once instead of at the release's next interval (up to 30 minutes). A new values ConfigMap needs the label too; without it, `flux reconcile hr <name> -n <namespace>` applies it.
+
+### Scrape a new component
+
+1. Measure it first: port-forward to the pod's metrics port and count the samples (`curl -s localhost:<port>/metrics | grep -vc '^#'`), and how many are `_bucket`.
+2. Add a job to `apps/observability/otel-cluster/values.yaml`: through its Service when it runs one replica, else by pod discovery in its namespace (then bind the namespace in `apps/observability/otel-cluster/discovery/rbac.yaml`). Set `sample_limit` about 1.5 to 2 times what it keeps, and drop buckets no rule reads.
+3. Allow the collector in: an ingress rule on the metrics port in the component's network policy (layer 7, `GET /metrics` only, if that port serves anything else), and an egress rule in `apps/observability/otel-cluster/ciliumnetworkpolicy.yaml`.
+4. After the push, check `up{job="<job>"}` is 1 for every target and `scrape_samples_post_metric_relabeling` is under the limit. `TargetDown` covers it from then on.
