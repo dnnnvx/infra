@@ -25,6 +25,11 @@ admissionController:
 # sits at ~300Mi): the chart's 128Mi limit OOMKills it within a minute of each start. At 512Mi it
 # idled at ~480Mi and had 535 OOMKills by 2026-12-03, once upstream-signed-images added keyless checks.
 reportsController:
+  # TEMPORARY (2026-12-18): after the API server restarts of a node reboot it went from ~300Mi to
+  # ~950Mi and stayed there, too busy to answer /metrics. The pprof endpoint (port-forward only)
+  # is for a heap profile of that cold-start resync; revert with the admission controller's.
+  profiling:
+    enabled: true
   resources:
     requests:
       memory: 512Mi
