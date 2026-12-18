@@ -174,6 +174,57 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
+          # Cilium's agent and Envoy run once per node on the host network: found by node, so the
+          # collector needs no access to pods in kube-system. `__tmp_port` builds `<ip>:<port>`
+          # without a `$` in the replacement, which the collector would take for an env variable.
+          - job_name: cilium-agent
+            sample_limit: 3000
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - target_label: __tmp_port
+                replacement: "9962"
+              - source_labels: [__meta_kubernetes_node_address_InternalIP, __tmp_port]
+                separator: ":"
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - regex: __tmp_port
+                action: labeldrop
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          # The Gateway's data plane: ~8.3k samples per node, mostly per-backend detail. Kept: requests
+          # by status class and connect failures per backend (5xx rates per route), healthy backend
+          # endpoints, and whether Envoy is live: ~250 per node, growing with routes.
+          - job_name: cilium-envoy
+            sample_limit: 600
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - target_label: __tmp_port
+                replacement: "9964"
+              - source_labels: [__meta_kubernetes_node_address_InternalIP, __tmp_port]
+                separator: ":"
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - regex: __tmp_port
+                action: labeldrop
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: envoy_cluster_upstream_rq_xx|envoy_cluster_upstream_cx_connect_fail|envoy_cluster_membership_(healthy|total)|envoy_server_live
+                action: keep
+          # One replica, through the chart's headless Service: 841 samples, ~220 kept after buckets
+          - job_name: cilium-operator
+            sample_limit: 500
+            static_configs:
+              - targets: ["cilium-operator.kube-system.svc.cluster.local:9963"]
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
           # 123 samples, of which the rules read only the ~10 per-certificate ones (expiry, Ready)
           - job_name: cert-manager
             sample_limit: 50

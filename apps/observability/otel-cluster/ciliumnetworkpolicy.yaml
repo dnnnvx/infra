@@ -26,13 +26,20 @@ spec:
     # node and pod discovery
     - toEntities:
         - kube-apiserver
-    # kubelets: `host` is the node the collector runs on, `remote-node` the others
+    # kubelets and Cilium (agent, operator, Envoy), all on the host network: `host` is the node the
+    # collector runs on, `remote-node` the others
     - toEntities:
         - host
         - remote-node
       toPorts:
         - ports:
             - port: "10250"
+              protocol: TCP
+            - port: "9962"
+              protocol: TCP
+            - port: "9963"
+              protocol: TCP
+            - port: "9964"
               protocol: TCP
     - toEndpoints:
         - matchLabels:

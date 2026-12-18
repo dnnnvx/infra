@@ -19,10 +19,20 @@ securityContext:
       - SYS_RESOURCE
 operator:
   replicas: 1
+  # A headless Service for the cluster collector to scrape the operator (9963, on by default)
+  # without listing pods in kube-system. Tofu also installs this release from this file, so a
+  # change here shows as tofu drift until applied.
+  prometheus:
+    metricsService: true
 ipam:
   mode: kubernetes
 hostFirewall:
   enabled: false
+# Agent metrics on 9962 of every node (host network): drops, policy and endpoint regeneration
+# errors, unreachable nodes. Plain HTTP on every node address, like the operator's 9963 and Envoy's
+# 9964: the Talos ingress firewall (tofu/production/talos.tf) is what keeps the LAN off them.
+prometheus:
+  enabled: true
 hubble:
   relay:
     enabled: true

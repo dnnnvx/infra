@@ -81,6 +81,8 @@ or change the code to match.
 | `github`    | Deploy key + SSH known_hosts                      |
 | `rustfs`    | RustFS buckets, policies and client users         |
 
+`k8s` installs Cilium and Flux once, so the cluster has networking and something to reconcile; Flux then owns them through HelmReleases that read the same values files (`infrastructure/controllers/cilium/values.yaml`, `infrastructure/controllers/flux/values-*.yaml`). A change to one of those files reaches the cluster through Flux at the push, and also shows as a pending plan on the `production` Terraform (kubbot posts it as `TofuDrift`). Applying that plan upgrades the release with the values Flux already applied (a new Helm revision, nothing restarts) and clears the alert.
+
 `rustfs` talks to the running RustFS (`apps/rustfs`): `https://s3.local.casasulgorgo.net` from the laptop, the
 in-cluster Service from tofu-controller (`rustfs_endpoint` in `infrastructure/tofu/terraform.yaml`, plus
 `infrastructure/tofu/ciliumnetworkpolicy.yaml`). It doesn't exist yet on a fresh bootstrap, so apply without it

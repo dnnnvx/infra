@@ -8,7 +8,7 @@ The list of sources follows [Security logging in Kubernetes](https://blog.marcol
 
 | Source | What it answers | How it is collected here | Status |
 |---|---|---|---|
-| Metrics (kubelet, cAdvisor, kube-state-metrics, and the platform components) | Restarts, OOM kills, Pending pods, PVCs filling, node pressure; reconcile failures, policy results, CI runs, database replication and backups | `otel-cluster` scrapes them, remote write to GreptimeDB `metrics` | Collected, except Cilium and the control plane |
+| Metrics (kubelet, cAdvisor, kube-state-metrics, and the platform components) | Restarts, OOM kills, Pending pods, PVCs filling, node pressure; reconcile failures, policy results, CI runs, database replication and backups | `otel-cluster` scrapes them, remote write to GreptimeDB `metrics` | Collected, except the control plane (etcd, scheduler, controller manager) |
 | API audit log | Who called the API, from where, with what result: secret reads, RBAC changes, `exec` | Talos writes it on the control-plane node; the log agent reads the file into `audit` | Policy in place, not collected yet |
 | Container logs | Application errors, and what apps print (including secrets they shouldn't) | Agent DaemonSet reads `/var/log/pods` into `logs` | Planned |
 | Kubernetes Events | Failed scheduling, image pull errors, failed mounts: incident timelines | `otel-cluster` watches Events into `logs` (the API server deletes them after one hour) | Planned |
@@ -80,13 +80,15 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 | `flux` | each controller and the operator | pods in `flux-system` |
 | `tekton` | pipelines controller, remote resolvers, Chains, triggers controller, each EventListener | Service |
 | `cnpg` | the operator, every Postgres instance and pooler | pods in `cnpg-system`, `bookorbit`, `norish` |
+| `cilium-agent`, `cilium-envoy` | every node's agent (9962) and Envoy (9964) | node discovery |
+| `cilium-operator` | the operator (9963) | the chart's headless Service |
 
 ### Decisions
 
 - **Prometheus remote write, not OTLP, for metrics:** scraped Prometheus metrics stay Prometheus end to end, so names and the `job` and `instance` labels are exactly what PromQL rules expect. OTLP ingestion would translate names a second time and drop most resource attributes. Logs will use OTLP.
 - **Kubelet TLS isn't verified:** Talos kubelets serve self-signed certificates, so there is nothing to verify against (metrics-server does the same). Enabling kubelet serving-certificate rotation would fix both.
 - **Alertmanager for the notification policy, kubbot for Matrix:** grouping, repeats, silences and inhibition are Alertmanager's job, and reimplementing them in kubbot was most of its alert code. kubbot is a webhook receiver that posts one message per group and edits it as alerts join or resolve, plus what Alertmanager can't do: `!debug` through kubsage, `!problems`, and the Watchdog check. kubbot's own checks (stuck pods, Kyverno failures, invalid Cilium policies, tofu drift) send to Alertmanager like the rules, so everything is grouped and silenced the same way. Rules cover conditions (firing, then resolved) wherever a metric exists; one-off events such as CI runs stay kubbot notifications.
-- **Pod discovery per namespace, not cluster-wide:** targets with several pods (Kyverno, Flux, CNPG) are found by listing pods, which the collector may do only in the namespaces bound in `apps/observability/otel-cluster/discovery/rbac.yaml`. Listing pods cluster-wide would let it read every pod spec, including any secret put in a plain env var. The cost: a new app's CNPG cluster isn't scraped until its namespace is bound there and added to the `cnpg` job. A rule on CNPG `Cluster` objects without a scraped instance is planned, so that gap alerts instead of staying silent. Single-replica targets go through their Service and need no RBAC.
+- **Pod discovery per namespace, not cluster-wide:** targets with several pods (Kyverno, Flux, CNPG) are found by listing pods, which the collector may do only in the namespaces bound in `apps/observability/otel-cluster/discovery/rbac.yaml`. Listing pods cluster-wide would let it read every pod spec, including any secret put in a plain env var. The cost: a new app's CNPG cluster isn't scraped until its namespace is bound there and added to the `cnpg` job. A rule on CNPG `Cluster` objects without a scraped instance is planned, so that gap alerts instead of staying silent. Single-replica targets go through their Service and need no RBAC. Cilium's agent and Envoy run once per node on the host network, so node discovery finds them and the collector never lists pods in `kube-system`.
 - **One job per component, not an opt-in annotation:** with `prometheus.io/scrape`, any workload could have the collector scrape a port of its choosing and flood GreptimeDB, and all of them would share one sample limit and one set of drops. Here only what's named in git is scraped, each with its own limit.
 - **Layer 7 rules on unauthenticated ports:** GreptimeDB's main server and Alertmanager's API serve `/metrics` next to endpoints that change state (log level, profiling, silences). The collector's ingress rule there allows only `GET /metrics`, enforced by Cilium's Envoy. Ports that serve only metrics, such as Kyverno's 8000 or Tekton's 9090, get a plain port rule; their profiling ports stay closed.
 - **Rules drive the allowlist:** metrics have no severity level; "something went wrong" is computed from ordinary counters and gauges, often against their totals. So we keep what a rule or a real question uses and drop the rest, instead of keeping only error-looking metrics.
@@ -99,7 +101,8 @@ Every distinct label combination is a series GreptimeDB indexes and keeps in mem
 - **`metric_relabel_configs`** drop series after the scrape:
   - kubelet: histogram buckets and `kubernetes_feature_enabled`.
   - cAdvisor: system cgroups (except the root, which gives node totals), pod-level aggregates (except network, which only exists per pod), virtual network interfaces, three unused metric families, and the `id` and `name` labels, which change on every container restart.
-  - Every platform component (GreptimeDB, Alertmanager, Kyverno, Flux, Tekton, CNPG): histogram buckets, more than half of each endpoint. Their `_sum` and `_count` keep averages.
+  - Every platform component (GreptimeDB, Alertmanager, Kyverno, Flux, Tekton, CNPG, Cilium's agent and operator): histogram buckets, more than half of each endpoint. Their `_sum` and `_count` keep averages.
+  - Cilium Envoy: everything but requests by status class, connect failures and healthy endpoints per backend, and `envoy_server_live`. The Gateway's Envoy reports thousands of per-backend counters per node; those few give 5xx rates and dead backends per route.
 - **`metricDenylist`** in kube-state-metrics stops it from generating metrics nobody reads.
 
 Relabel regexes are fully anchored and RE2 has no negative lookahead, so "drop everything except X" uses a temporary `__tmp_*` label that a later rule tests and a final `labeldrop` removes.
