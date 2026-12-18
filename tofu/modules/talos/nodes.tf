@@ -14,6 +14,9 @@ locals {
   controlplane_ips = [for name, node in local.controlplane_nodes : node.ip]
   worker_ips       = [for name, node in local.worker_nodes : node.ip]
 
+  # Talos' default `cluster.network.podSubnets`, which this cluster keeps.
+  pod_subnet = "10.244.0.0/16"
+
   shared_patches = concat(
     [
       # Installer image + kernel args
@@ -97,6 +100,50 @@ locals {
             enabled = false
           }
         }
+      }),
+      # Control-plane metrics for the cluster collector (apps/observability/otel-cluster). etcd's
+      # metrics are otherwise only on its client port, which takes a client certificate: 2381 is
+      # plain HTTP with metrics and health only. The scheduler and controller manager bind
+      # 127.0.0.1 by default; on all addresses their HTTPS ports still authenticate and authorize
+      # each request (the collector needs `get` on /metrics). The metrics-ingress firewall rule
+      # below keeps the LAN off all three.
+      yamlencode({
+        cluster = {
+          etcd = {
+            extraArgs = {
+              "listen-metrics-urls" = "http://0.0.0.0:2381"
+            }
+          }
+          controllerManager = {
+            extraArgs = {
+              "bind-address" = "0.0.0.0"
+            }
+          }
+          scheduler = {
+            extraArgs = {
+              "bind-address" = "0.0.0.0"
+            }
+          }
+        }
+      }),
+      # Metrics listeners on the nodes, reachable only from pods and the nodes themselves: etcd
+      # (2381), Cilium's agent, operator and Envoy (9962-9964, host network), the controller manager
+      # (10257) and the scheduler (10259). The default action stays accept, so this drops traffic
+      # to these ports from anywhere else and leaves every other port as it was; apid, the
+      # Kubernetes API and the kubelet aren't listed, so it can't lock anyone out. Pod traffic
+      # to a node arrives from the pod's IP or, masqueraded, from a node's: both are allowed.
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "NetworkRuleConfig"
+        name       = "metrics-ingress"
+        portSelector = {
+          ports    = [2381, "9962-9964", 10257, 10259]
+          protocol = "tcp"
+        }
+        ingress = concat(
+          [{ subnet = local.pod_subnet }],
+          [for name, node in var.nodes : { subnet = "${node.ip}/32" }],
+        )
       }),
     ],
     [
