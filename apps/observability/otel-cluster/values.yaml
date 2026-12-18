@@ -256,8 +256,9 @@ config:
                 action: drop
           # The scheduler and controller manager authenticate the collector's token and authorize
           # `get` on /metrics (its ClusterRole).
+          # ~680 kept of 1.9k scraped
           - job_name: kube-scheduler
-            sample_limit: 3000
+            sample_limit: 1000
             scheme: https
             authorization:
               credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
@@ -284,8 +285,9 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
+          # ~1.2k kept of 3.8k scraped
           - job_name: kube-controller-manager
-            sample_limit: 3000
+            sample_limit: 2000
             scheme: https
             authorization:
               credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
@@ -312,12 +314,13 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
-          # 110k samples, 93k of them buckets. Kept (~450): requests that failed (5xx) or were throttled
-          # (429) per resource and verb, every admission webhook's requests, rejections, latency and
-          # fail-opens, objects stored per resource, and in-flight requests. Verified TLS: the API
-          # server's certificate chains to the service account CA.
+          # 60k–110k samples (its histograms fill up again after a restart), ~85% buckets. Kept
+          # (360–450): requests that failed (5xx) or were throttled (429) per resource and verb,
+          # every admission webhook's requests, rejections, latency and fail-opens, objects stored
+          # per resource, and in-flight requests. Verified TLS: the API server's certificate chains
+          # to the service account CA.
           - job_name: kube-apiserver
-            sample_limit: 1000
+            sample_limit: 600
             scheme: https
             authorization:
               credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
