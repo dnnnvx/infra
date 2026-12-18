@@ -113,3 +113,26 @@ spec:
         - ports:
             - port: "9000"
               protocol: TCP
+    # CNPG: the operator (8080), instances (9187) and poolers (9127)
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: cnpg-system
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+            - port: "9187"
+              protocol: TCP
+            - port: "9127"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: bookorbit
+            cnpg.io/podRole: instance
+        - matchLabels:
+            io.kubernetes.pod.namespace: norish
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP

@@ -19,6 +19,16 @@ spec:
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: cnpg-system
+    # The database's metrics, scraped by the cluster collector
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:

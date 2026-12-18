@@ -144,6 +144,36 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
+          # The operator (~320 samples kept after buckets) and every CNPG instance and pooler, per pod:
+          # a cluster has one pod per instance. ~500 per instance, no histograms: replication, WAL
+          # archiving (backups), database sizes. A new app's cluster needs its namespace here and a
+          # RoleBinding in otel-cluster/discovery/rbac.yaml.
+          - job_name: cnpg
+            sample_limit: 1000
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names: [cnpg-system, bookorbit, norish]
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_container_port_name]
+                regex: metrics
+                action: keep
+              - source_labels: [__meta_kubernetes_pod_phase]
+                regex: Running
+                action: keep
+              - source_labels: [__meta_kubernetes_namespace]
+                target_label: namespace
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: pod
+              # Which cluster and role (primary, replica) an instance's series are about
+              - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+                target_label: cluster
+              - source_labels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
+                target_label: role
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
           # 123 samples, of which the rules read only the ~10 per-certificate ones (expiry, Ready)
           - job_name: cert-manager
             sample_limit: 50

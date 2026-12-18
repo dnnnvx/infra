@@ -1,6 +1,12 @@
 # The collector finds pods to scrape only in the namespaces bound here, and only reads them. Kyverno
-# runs two admission replicas and Flux's controllers have no Service each, so their pods are found
-# one by one; single-replica targets are scraped through their Service and need nothing here.
+# runs two admission replicas, Flux's controllers have no Service each, and a CNPG cluster has one
+# pod per instance, so their pods are found one by one; single-replica targets are scraped through
+# their Service and need nothing here.
+#
+# Per namespace, not cluster-wide (decided 2026-12-18): listing every pod would let the collector
+# read every pod spec, including any secret put in a plain env var. The cost is that a new app's
+# CNPG cluster isn't scraped until its namespace is bound here and added to the `cnpg` job; task 7c
+# adds a rule that fires for a CNPG Cluster with no scraped instance, so that's never silent.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -29,6 +35,48 @@ kind: RoleBinding
 metadata:
   name: otel-cluster-pod-discovery
   namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-cluster-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: otel-cluster
+    namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: otel-cluster-pod-discovery
+  namespace: cnpg-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-cluster-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: otel-cluster
+    namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: otel-cluster-pod-discovery
+  namespace: bookorbit
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-cluster-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: otel-cluster
+    namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: otel-cluster-pod-discovery
+  namespace: norish
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
