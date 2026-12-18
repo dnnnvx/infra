@@ -26,6 +26,9 @@ clusterRole:
     - apiGroups: [""]
       resources: [nodes/metrics]
       verbs: [get]
+    # The API server's, scheduler's and controller manager's /metrics (delegated authorization)
+    - nonResourceURLs: [/metrics]
+      verbs: [get]
 extraEnvs:
   - name: GREPTIME_USER
     valueFrom:
@@ -226,6 +229,116 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
+          # Control plane, found by node like Cilium. Limits are provisional until the first scrape
+          # measures them. etcd: plain HTTP on 2381 (metrics and health only); disk sync latency,
+          # leader changes, database size.
+          - job_name: etcd
+            sample_limit: 3000
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              # Control-plane nodes only: the label exists, with an empty value
+              - source_labels: [__meta_kubernetes_node_labelpresent_node_role_kubernetes_io_control_plane]
+                regex: "true"
+                action: keep
+              - target_label: __tmp_port
+                replacement: "2381"
+              - source_labels: [__meta_kubernetes_node_address_InternalIP, __tmp_port]
+                separator: ":"
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - regex: __tmp_port
+                action: labeldrop
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          # The scheduler and controller manager authenticate the collector's token and authorize
+          # `get` on /metrics (its ClusterRole).
+          - job_name: kube-scheduler
+            sample_limit: 3000
+            scheme: https
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            # Self-signed serving certificates (no rotation on Talos), as with the kubelet
+            tls_config:
+              insecure_skip_verify: true
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              # Control-plane nodes only: the label exists, with an empty value
+              - source_labels: [__meta_kubernetes_node_labelpresent_node_role_kubernetes_io_control_plane]
+                regex: "true"
+                action: keep
+              - target_label: __tmp_port
+                replacement: "10259"
+              - source_labels: [__meta_kubernetes_node_address_InternalIP, __tmp_port]
+                separator: ":"
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - regex: __tmp_port
+                action: labeldrop
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          - job_name: kube-controller-manager
+            sample_limit: 3000
+            scheme: https
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            # Self-signed serving certificates (no rotation on Talos), as with the kubelet
+            tls_config:
+              insecure_skip_verify: true
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              # Control-plane nodes only: the label exists, with an empty value
+              - source_labels: [__meta_kubernetes_node_labelpresent_node_role_kubernetes_io_control_plane]
+                regex: "true"
+                action: keep
+              - target_label: __tmp_port
+                replacement: "10257"
+              - source_labels: [__meta_kubernetes_node_address_InternalIP, __tmp_port]
+                separator: ":"
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - regex: __tmp_port
+                action: labeldrop
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          # 110k samples, 93k of them buckets. Kept (~450): requests that failed (5xx) or were throttled
+          # (429) per resource and verb, every admission webhook's requests, rejections, latency and
+          # fail-opens, objects stored per resource, and in-flight requests. Verified TLS: the API
+          # server's certificate chains to the service account CA.
+          - job_name: kube-apiserver
+            sample_limit: 1000
+            scheme: https
+            authorization:
+              credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            tls_config:
+              ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+            static_configs:
+              - targets: ["kubernetes.default.svc.cluster.local:443"]
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: apiserver_request_total|apiserver_admission_webhook_(request_total|rejection_count|fail_open_count|admission_duration_seconds_(sum|count))|apiserver_storage_objects|apiserver_current_inflight_requests
+                action: keep
+              # Only failed and throttled requests: the 200s are 1.2k of its 1.6k series
+              - source_labels: [__name__, code]
+                regex: apiserver_request_total;(5..|429)
+                target_label: __tmp_keep
+                replacement: "1"
+              - source_labels: [__name__, __tmp_keep]
+                regex: apiserver_request_total;
+                action: drop
+              - regex: __tmp_keep
+                action: labeldrop
           # 123 samples, of which the rules read only the ~10 per-certificate ones (expiry, Ready)
           - job_name: cert-manager
             sample_limit: 50

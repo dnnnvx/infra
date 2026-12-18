@@ -143,6 +143,21 @@ spec:
               protocol: TCP
 ```
 
+## Node firewall
+
+Network policies cover pods, not what listens on a node's own addresses: Talos services, and pods on the host network such as Cilium's. The Talos ingress firewall covers those. Its default action stays `accept`, and the `metrics-ingress` rule (`tofu/modules/talos/nodes.tf`) restricts the metrics listeners to the pod network (`10.244.0.0/16`) and the nodes, dropping everything else to them:
+
+| Port | Listener | Protocol |
+|---|---|---|
+| 2381 | etcd metrics and health (control plane) | plain HTTP |
+| 9962 | Cilium agent metrics | plain HTTP |
+| 9963 | Cilium operator metrics | plain HTTP |
+| 9964 | Cilium Envoy metrics | plain HTTP |
+| 10257 | kube-controller-manager (control plane) | HTTPS, token and RBAC |
+| 10259 | kube-scheduler (control plane) | HTTPS, token and RBAC |
+
+Pod traffic to a node arrives from the pod's IP or, masqueraded, from a node's, so both are allowed. The rule lists no other port, so it can't lock anyone out of apid (50000), the Kubernetes API (6443) or the kubelet (10250); a default-deny firewall would need rules for all of those, and for Cilium's VXLAN (UDP 8472) between nodes. A new host-network listener needs its port added to the rule.
+
 ## Image signatures (Kyverno)
 
 Kyverno (`infrastructure/controllers/kyverno`) runs two ImageValidatingPolicies:
