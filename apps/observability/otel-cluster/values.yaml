@@ -232,8 +232,9 @@ config:
           # Control plane, found by node like Cilium. Limits are provisional until the first scrape
           # measures them. etcd: plain HTTP on 2381 (metrics and health only); disk sync latency,
           # leader changes, database size.
+          # ~1.05k kept of 1.5k scraped
           - job_name: etcd
-            sample_limit: 3000
+            sample_limit: 1600
             kubernetes_sd_configs:
               - role: node
             relabel_configs:
