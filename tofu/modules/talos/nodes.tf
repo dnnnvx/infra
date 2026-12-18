@@ -17,6 +17,33 @@ locals {
   # Talos' default `cluster.network.podSubnets`, which this cluster keeps.
   pod_subnet = "10.244.0.0/16"
 
+  # Control-plane metrics for the cluster collector (apps/observability/otel-cluster), on
+  # control-plane nodes only: Talos rejects any etcd config on a worker. etcd's metrics are
+  # otherwise only on its client port, which takes a client certificate: 2381 is plain HTTP with
+  # metrics and health only. The scheduler and controller manager bind 127.0.0.1 by default; on
+  # all addresses their HTTPS ports still authenticate and authorize each request (the collector
+  # needs `get` on /metrics). The metrics-ingress firewall rule in shared_patches keeps the LAN
+  # off all three.
+  controlplane_metrics_patch = yamlencode({
+    cluster = {
+      etcd = {
+        extraArgs = {
+          "listen-metrics-urls" = "http://0.0.0.0:2381"
+        }
+      }
+      controllerManager = {
+        extraArgs = {
+          "bind-address" = "0.0.0.0"
+        }
+      }
+      scheduler = {
+        extraArgs = {
+          "bind-address" = "0.0.0.0"
+        }
+      }
+    }
+  })
+
   shared_patches = concat(
     [
       # Installer image + kernel args
@@ -101,31 +128,6 @@ locals {
           }
         }
       }),
-      # Control-plane metrics for the cluster collector (apps/observability/otel-cluster). etcd's
-      # metrics are otherwise only on its client port, which takes a client certificate: 2381 is
-      # plain HTTP with metrics and health only. The scheduler and controller manager bind
-      # 127.0.0.1 by default; on all addresses their HTTPS ports still authenticate and authorize
-      # each request (the collector needs `get` on /metrics). The metrics-ingress firewall rule
-      # below keeps the LAN off all three.
-      yamlencode({
-        cluster = {
-          etcd = {
-            extraArgs = {
-              "listen-metrics-urls" = "http://0.0.0.0:2381"
-            }
-          }
-          controllerManager = {
-            extraArgs = {
-              "bind-address" = "0.0.0.0"
-            }
-          }
-          scheduler = {
-            extraArgs = {
-              "bind-address" = "0.0.0.0"
-            }
-          }
-        }
-      }),
       # Metrics listeners on the nodes, reachable only from pods and the nodes themselves: etcd
       # (2381), Cilium's agent, operator and Envoy (9962-9964, host network), the controller manager
       # (10257) and the scheduler (10259). The default action stays accept, so this drops traffic
@@ -188,6 +190,7 @@ data "talos_machine_configuration" "this" {
         auto       = "off"
       }),
     ],
+    each.value.machine_type == "controlplane" ? [local.controlplane_metrics_patch] : [],
     each.value.extra_patches,
   )
 }
