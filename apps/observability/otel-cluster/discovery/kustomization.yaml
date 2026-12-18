@@ -1,0 +1,6 @@
+# Outside otel-cluster's own kustomization, whose `namespace: observability` would move these
+# RoleBindings out of the namespaces they grant.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml

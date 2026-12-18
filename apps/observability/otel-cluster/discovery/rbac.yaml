@@ -1,0 +1,39 @@
+# The collector finds pods to scrape only in the namespaces bound here, and only reads them. Kyverno
+# runs two admission replicas and Flux's controllers have no Service each, so their pods are found
+# one by one; single-replica targets are scraped through their Service and need nothing here.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-cluster-pod-discovery
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: otel-cluster-pod-discovery
+  namespace: kyverno
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-cluster-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: otel-cluster
+    namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: otel-cluster-pod-discovery
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-cluster-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: otel-cluster
+    namespace: observability

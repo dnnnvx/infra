@@ -6,4 +6,5 @@ resources:
   - greptimedb
   - kube-state-metrics
   - otel-cluster
+  - otel-cluster/discovery
   - vmalert

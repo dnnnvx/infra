@@ -15,6 +15,16 @@ spec:
         - ports:
             - port: "9443"
               protocol: TCP
+    # Metrics, scraped by the cluster collector (not profiling on 6060)
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:

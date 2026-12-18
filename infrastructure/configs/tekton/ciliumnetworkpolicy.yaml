@@ -106,3 +106,25 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+---
+# EventListener metrics (events received, runs created), scraped by the cluster collector
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-eventlistener-metrics
+  namespace: tekton-ci
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: eventlistener
+        operator: Exists
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP

@@ -23,7 +23,7 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
-    # node discovery
+    # node and pod discovery
     - toEntities:
         - kube-apiserver
     # kubelets: `host` is the node the collector runs on, `remote-node` the others
@@ -75,4 +75,41 @@ spec:
       toPorts:
         - ports:
             - port: "9093"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kyverno
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: flux-system
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: tekton-pipelines
+        - matchLabels:
+            io.kubernetes.pod.namespace: tekton-pipelines-resolvers
+        - matchLabels:
+            io.kubernetes.pod.namespace: tekton-chains
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: tekton-pipelines
+            app.kubernetes.io/part-of: tekton-triggers
+            app.kubernetes.io/component: controller
+        - matchLabels:
+            io.kubernetes.pod.namespace: tekton-ci
+            app.kubernetes.io/part-of: Triggers
+      toPorts:
+        - ports:
+            - port: "9000"
               protocol: TCP

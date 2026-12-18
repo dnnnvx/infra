@@ -79,6 +79,71 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
+          # Found per pod (two admission replicas, one reports controller): ~250 and ~740 samples
+          # kept after buckets, the reports controller's growing with policies
+          - job_name: kyverno
+            sample_limit: 1500
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names: [kyverno]
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_container_port_name]
+                regex: metrics|metrics-port
+                action: keep
+              # A finished pod stays listed until it's deleted
+              - source_labels: [__meta_kubernetes_pod_phase]
+                regex: Running
+                action: keep
+              - source_labels: [__meta_kubernetes_namespace]
+                target_label: namespace
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: pod
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          # Each controller and the operator, per pod (no Service each): 190–380 samples kept after
+          # buckets; flux_resource_info, one series per Flux object, grows with them
+          - job_name: flux
+            sample_limit: 1000
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names: [flux-system]
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_container_port_name]
+                regex: http-prom|http-metrics
+                action: keep
+              - source_labels: [__meta_kubernetes_pod_phase]
+                regex: Running
+                action: keep
+              - source_labels: [__meta_kubernetes_namespace]
+                target_label: namespace
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: pod
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
+          # Single replicas, through their Services: the pipeline controller (~220 kept, run counts and
+          # durations), remote resolution, Chains' signing, the triggers controller and each
+          # EventListener (events received, runs created). Webhooks, pruner and the events controller
+          # are left out: their Deployments' alerts cover them being down.
+          - job_name: tekton
+            sample_limit: 1000
+            static_configs:
+              - targets:
+                  - tekton-pipelines-controller.tekton-pipelines.svc.cluster.local:9090
+                  - tekton-pipelines-remote-resolvers.tekton-pipelines-resolvers.svc.cluster.local:9090
+                  - tekton-chains-metrics.tekton-chains.svc.cluster.local:9090
+                  - tekton-triggers-controller.tekton-pipelines.svc.cluster.local:9000
+                  - el-github.tekton-ci.svc.cluster.local:9000
+                  - el-tekton-events.tekton-ci.svc.cluster.local:9000
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: .+_bucket
+                action: drop
           # 123 samples, of which the rules read only the ~10 per-certificate ones (expiry, Ready)
           - job_name: cert-manager
             sample_limit: 50
