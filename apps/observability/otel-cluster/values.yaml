@@ -177,8 +177,9 @@ config:
           # Cilium's agent and Envoy run once per node on the host network: found by node, so the
           # collector needs no access to pods in kube-system. `__tmp_port` builds `<ip>:<port>`
           # without a `$` in the replacement, which the collector would take for an env variable.
+          # The agent keeps 580–650 samples per node after buckets (1.4–1.6k scraped)
           - job_name: cilium-agent
-            sample_limit: 3000
+            sample_limit: 1000
             kubernetes_sd_configs:
               - role: node
             relabel_configs:
@@ -197,9 +198,9 @@ config:
                 action: drop
           # The Gateway's data plane: ~8.3k samples per node, mostly per-backend detail. Kept: requests
           # by status class and connect failures per backend (5xx rates per route), healthy backend
-          # endpoints, and whether Envoy is live: ~250 per node, growing with routes.
+          # endpoints, and whether Envoy is live: 95–160 per node, growing with routes.
           - job_name: cilium-envoy
-            sample_limit: 600
+            sample_limit: 300
             kubernetes_sd_configs:
               - role: node
             relabel_configs:
