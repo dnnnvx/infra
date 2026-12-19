@@ -4,7 +4,12 @@ metadata:
   name: default-deny
 spec:
   endpointSelector:
+    # Exists first: NotIn alone also matches identities without the label, i.e. Cilium's own
+    # reserved:ingress (the Gateway's Envoy, whose denied egress answered every site with 403
+    # "Access denied") and reserved:health (node-to-node health checks).
     matchExpressions:
+      - key: io.kubernetes.pod.namespace
+        operator: Exists
       - key: io.kubernetes.pod.namespace
         operator: NotIn
         values:
