@@ -95,7 +95,11 @@ default produced ~120 events/s on the smallest node.
 
 ## Network Policies
 
-All namespaces have a `CiliumNetworkPolicy` with `endpointSelector: {}` (applies to all pods) providing default-deny ingress and egress, with explicit allow rules for only what each app needs.
+The `CiliumClusterwideNetworkPolicy` `default-deny` (`infrastructure/configs/cilium/default-deny.yaml`) puts every pod outside the platform namespaces (`kube-system`, `piraeus-datastore`, `cnpg-system`, `cert-manager`, `flux-system`, `default`) into default-deny for ingress and egress. Each app's own `CiliumNetworkPolicy` then allows only what it needs. Without the cluster-wide policy a pod that no policy selects, or one selected only for one direction, would be open: Cilium enforces a direction only once a rule with that direction selects the pod.
+
+The cluster-wide policy has one empty rule per direction (`- {}`). An empty list (`ingress: []`) isn't the same: it serializes as no section at all, Cilium rejects the policy, and nothing is enforced. kubbot's `CiliumPolicyInvalid` alert reports a rejected policy.
+
+To see what a node enforces per pod, run `kubectl -n kube-system exec <cilium-pod> -c cilium-agent -- cilium-dbg endpoint list` and read the ingress and egress enforcement columns. The `CiliumEndpoint` objects don't carry it.
 
 ### Key rules
 

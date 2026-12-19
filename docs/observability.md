@@ -191,6 +191,28 @@ kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertma
 
 Match on the labels that identify the problem, never on `alertname` alone. Expire the silence once it's fixed instead of waiting for it to run out, so a recurrence isn't muted.
 
+### Planned maintenance
+
+A node reboot or an apply that restarts the API server makes every controller with a leader lease (Flux, cert-manager, CNPG, the Cilium operator, kube-state-metrics and others) exit and restart once. `ContainerRestarting` counts restarts over 6 hours, so it fires for each of them and stays up until the window passes. Silence it for the maintenance plus those 6 hours:
+
+```sh
+kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence add alertname=ContainerRestarting --duration=7h --author="$USER" --comment="planned maintenance: <what>"
+```
+
+This is the one silence on `alertname` alone: the restarts it hides are expected, and a container that keeps crashing still shows up as `PodStuck` (CrashLoopBackOff), which stays live. After the maintenance, check `!problems` for anything else that's firing. Expire the silence early if a restart count keeps growing afterwards.
+
+### Profile a memory spike
+
+The Kyverno controllers serve Go's pprof on port 6060 when `profiling.enabled` is set in `infrastructure/controllers/kyverno/values.yaml`. The admission controller's and the reports controller's profiling is switched on until their memory spikes are explained. A profile is only useful while the spike is happening, so take it as soon as memory jumps (after a node reboot or API server restart for the reports controller, during the first image verifications for a cold admission controller):
+
+```sh
+kubectl -n kyverno port-forward deploy/kyverno-reports-controller 6060:6060
+curl -so heap.pb.gz localhost:6060/debug/pprof/heap
+go tool pprof -top -inuse_space heap.pb.gz
+```
+
+`go tool pprof` comes from `nix shell nixpkgs#go`. If the pod doesn't answer within a minute it's too busy (it doesn't answer `/metrics` then either): keep the request running with `--max-time 120` and retry. Compare with a profile from a healthy pod: a normal heap holds about 80MB of live data, mostly decoded Kubernetes objects. Profile the admission controller the same way with `deploy/kyverno-admission-controller`.
+
 ### Rotate the alerts token
 
 Alertmanager and kubbot share one bearer token, stored twice because a pod can only use Secrets of its own namespace: `apps/observability/vmalert/secret.yaml` (`token`, mounted by Alertmanager; the Secret keeps its old name because renaming means re-encrypting) and `apps/kubbot/alerts-secret.yaml` (`ALERTS_TOKEN`, at least 32 characters). Set the same new value in both with `just edit-secret <file>` and push them in one commit. kubbot reads the env var only at startup, so restart it after the push (`kubectl -n kubbot rollout restart deploy/kubbot`); Alertmanager reads the file at each send. Until both have the new value, kubbot answers 401 and Alertmanager retries.
