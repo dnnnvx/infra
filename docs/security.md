@@ -99,6 +99,8 @@ The `CiliumClusterwideNetworkPolicy` `default-deny` (`infrastructure/configs/cil
 
 The cluster-wide policy has one empty rule per direction (`- {}`). An empty list (`ingress: []`) isn't the same: it serializes as no section at all, Cilium rejects the policy, and nothing is enforced. kubbot's `CiliumPolicyInvalid` alert reports a rejected policy.
 
+The selector requires the `io.kubernetes.pod.namespace` label to exist before excluding namespaces with `NotIn`. `NotIn` alone also matches identities without that label: Cilium's `reserved:ingress` (the Gateway's Envoy) and `reserved:health`. Denying the Gateway's egress made it answer every site with 403 `Access denied`.
+
 To see what a node enforces per pod, run `kubectl -n kube-system exec <cilium-pod> -c cilium-agent -- cilium-dbg endpoint list` and read the ingress and egress enforcement columns. The `CiliumEndpoint` objects don't carry it.
 
 ### Key rules
