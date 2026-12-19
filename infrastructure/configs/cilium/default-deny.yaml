@@ -14,5 +14,11 @@ spec:
           - cert-manager
           - flux-system
           - default
-  ingress: []
-  egress: []
+  # One empty rule per direction switches the selected pods to default-deny without allowing
+  # anything: Cilium enforces a direction only when a rule has a section for it, and an empty list
+  # (`ingress: []`) serializes as no section, which left this policy rejected and unenforced.
+  # It's the safety net for pods their namespace's policies don't select; the allows live there.
+  ingress:
+    - {}
+  egress:
+    - {}
