@@ -21,7 +21,6 @@ metadata:
   name: home-assistant-external
   namespace: home-assistant
   annotations:
-    gatus.home-operations.com/enabled: "true"
     gatus.home-operations.com/endpoint: |
       name: Home Assistant
     gateway.casasulgorgo.net/public: "true"

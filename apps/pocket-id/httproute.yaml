@@ -4,7 +4,6 @@ metadata:
   name: pocket-id
   namespace: webauth
   annotations:
-    gatus.home-operations.com/enabled: "true"
     gatus.home-operations.com/endpoint: |
       name: Pocket-ID
     gateway.casasulgorgo.net/public: "true"

@@ -8,7 +8,8 @@ metadata:
     # defaults inherited by every gatus-sidecar endpoint generated from a route on this Gateway
     gatus.home-operations.com/endpoint: |
       group: apps
-      interval: 5m
+      # EndpointDown fires after 3m of failures: a 5m interval would make that one probe.
+      interval: 1m
       alerts:
         - type: matrix
           send-on-resolved: true

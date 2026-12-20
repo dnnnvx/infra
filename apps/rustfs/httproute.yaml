@@ -7,7 +7,6 @@ metadata:
   name: rustfs-s3
   namespace: rustfs
   annotations:
-    gatus.home-operations.com/enabled: "true"
     gatus.home-operations.com/endpoint: |
       name: RustFS
       group: infrastructure

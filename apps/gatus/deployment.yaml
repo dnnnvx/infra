@@ -82,7 +82,9 @@ spec:
             limits:
               memory: 64Mi
           args:
-            - --enable-httproute
+            # Every route on the Gateway, not only annotated ones: a new app is probed by default.
+            # Opt a route out with `gatus.home-operations.com/enabled: "false"` and a comment why.
+            - --auto-httproute
             - --gateway-name=homelab
             - --output=/config/gatus-sidecar.yaml
           volumeMounts:

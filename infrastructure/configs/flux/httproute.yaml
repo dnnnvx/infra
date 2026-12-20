@@ -22,7 +22,6 @@ metadata:
   name: flux-operator-external
   namespace: flux-system
   annotations:
-    gatus.home-operations.com/enabled: "true"
     # path "" — otherwise the sidecar probes the first match, /hook/ (404)
     gatus.home-operations.com/endpoint: |
       name: Flux Operator

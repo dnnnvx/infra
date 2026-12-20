@@ -4,7 +4,6 @@ metadata:
   name: tuwunel
   namespace: matrix
   annotations:
-    gatus.home-operations.com/enabled: "true"
     gatus.home-operations.com/endpoint: |
       name: Matrix
     gateway.casasulgorgo.net/public: "true"
