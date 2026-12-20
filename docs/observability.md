@@ -75,7 +75,7 @@ Everything except the log agent runs in the `observability` namespace (PodSecuri
 | Job | Targets | Found by |
 |---|---|---|
 | `kubelet`, `cadvisor` | every node's kubelet | node discovery |
-| `kube-state-metrics`, `vmalert`, `cert-manager`, `greptimedb`, `alertmanager`, `opentelemetry-collector` | one each | Service |
+| `kube-state-metrics`, `vmalert`, `cert-manager`, `greptimedb`, `alertmanager`, `gatus`, `opentelemetry-collector` | one each | Service |
 | `kyverno` | both admission replicas and the reports controller | pods in `kyverno` |
 | `flux` | each controller and the operator | pods in `flux-system` |
 | `tekton` | pipelines controller, remote resolvers, Chains, triggers controller, each EventListener | Service |

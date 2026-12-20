@@ -10,6 +10,20 @@ spec:
   ingress:
     - fromEntities:
         - ingress
+    # The web port also serves the UI and API: the collector gets GET /metrics only
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: opentelemetry-collector
+            app.kubernetes.io/instance: otel-cluster
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: /metrics
   egress:
     - toEndpoints:
         - matchLabels:

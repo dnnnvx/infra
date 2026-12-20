@@ -4,6 +4,9 @@ alerting:
     access-token: ${MATRIX_TOKEN}
     internal-room-id: "!hcNOO-kFitB4fJ15jq8k5Ju5H56mGzLYXIIdbuhJvXM"
 
+# /metrics on the web port: EndpointDown (vmalert) alerts on gatus_results_endpoint_success.
+metrics: true
+
 endpoints:
   - name: Kubernetes API
     group: infrastructure
