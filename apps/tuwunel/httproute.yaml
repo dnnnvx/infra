@@ -29,6 +29,10 @@ metadata:
   name: tuwunel-well-known
   namespace: matrix
   annotations:
+    # The route's prefix itself has no document: probe the one clients read to find the server.
+    gatus.home-operations.com/endpoint: |
+      name: Matrix well-known
+      path: /.well-known/matrix/client
     gateway.casasulgorgo.net/public: "true"
 spec:
   parentRefs:

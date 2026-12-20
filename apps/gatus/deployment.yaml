@@ -86,6 +86,7 @@ spec:
             # Opt a route out with `gatus.home-operations.com/enabled: "false"` and a comment why.
             - --auto-httproute
             - --gateway-name=homelab
+            - --gateway-name=homelab-local
             - --output=/config/gatus-sidecar.yaml
           volumeMounts:
             - name: generated

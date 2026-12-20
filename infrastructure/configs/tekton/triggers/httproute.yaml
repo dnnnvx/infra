@@ -5,6 +5,16 @@ metadata:
   name: eventlistener-github
   namespace: tekton-ci
   annotations:
+    # The route takes POST only, so the probe posts what a webhook would. The EventListener
+    # answers 202 before its GitHub interceptor rejects the unsigned body: nothing runs.
+    gatus.home-operations.com/endpoint: |
+      name: CI webhook
+      method: POST
+      body: "{}"
+      headers:
+        Content-Type: application/json
+      conditions:
+        - "[STATUS] == 202"
     gateway.casasulgorgo.net/public: "true"
 spec:
   parentRefs:
