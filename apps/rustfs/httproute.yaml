@@ -28,6 +28,11 @@ kind: HTTPRoute
 metadata:
   name: rustfs-console
   namespace: rustfs
+  annotations:
+    # The console lives under /rustfs/console/; the bare host answers 403.
+    gatus.home-operations.com/endpoint: |
+      name: RustFS console
+      path: /rustfs/console/
 spec:
   parentRefs:
     - name: homelab-local
