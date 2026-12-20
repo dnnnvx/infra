@@ -1,0 +1,20 @@
+rule_files: [../rules/endpoints.yaml]
+evaluation_interval: 30s
+tests:
+  # Down for good fires after 3m; single failed probes, however often they recur, don't.
+  - interval: 1m
+    input_series:
+      - series: 'gatus_results_endpoint_success{key="apps_a", group="apps", name="A", type="HTTP"}'
+        values: '1 0x10'
+      - series: 'gatus_results_endpoint_success{key="apps_b", group="apps", name="B", type="HTTP"}'
+        values: '1 0 1 0 1 0 1 0 1 0 1'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EndpointDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels: {severity: critical, key: apps_a, group: apps, name: A, type: HTTP}
+            exp_annotations:
+              summary: "`A` (apps) fails its probe: Gatus' page shows the status or error"

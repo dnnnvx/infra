@@ -1,0 +1,13 @@
+# What a user sees: Gatus requests every route through DNS, the Gateway and the app each minute.
+groups:
+  - name: endpoints
+    rules:
+      # 3m: a single failed probe is a blip. The routes of one app, or every route when the Gateway
+      # is down, arrive as one message (Alertmanager groups by alertname).
+      - alert: EndpointDown
+        expr: gatus_results_endpoint_success == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "`{{ $labels.name }}` ({{ $labels.group }}) fails its probe: Gatus' page shows the status or error"

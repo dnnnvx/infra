@@ -64,10 +64,7 @@ spec:
               path: /health
               port: http
             initialDelaySeconds: 5
-          envFrom:
-            - secretRef:
-                name: gatus-secrets
-        # writes endpoints for HTTPRoutes annotated gatus.home-operations.com/enabled
+        # writes an endpoint for every HTTPRoute on the Gateways below
         - name: gatus-sidecar
           securityContext:
             allowPrivilegeEscalation: false

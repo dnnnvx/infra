@@ -73,9 +73,9 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket
                 action: drop
-          # Black-box probe results per endpoint (EndpointDown); provisional limit
+          # Black-box probe results (EndpointDown): ~200 samples for 25 endpoints, ~8 per route
           - job_name: gatus
-            sample_limit: 1000
+            sample_limit: 400
             static_configs:
               - targets: ["gatus.gatus.svc.cluster.local:8080"]
           # ~470 samples kept after buckets: notifications sent and failed per integration

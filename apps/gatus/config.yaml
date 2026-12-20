@@ -1,10 +1,5 @@
-alerting:
-  matrix:
-    server-url: http://tuwunel.matrix.svc.cluster.local:8008
-    access-token: ${MATRIX_TOKEN}
-    internal-room-id: "!hcNOO-kFitB4fJ15jq8k5Ju5H56mGzLYXIIdbuhJvXM"
-
-# /metrics on the web port: EndpointDown (vmalert) alerts on gatus_results_endpoint_success.
+# Gatus doesn't alert itself: vmalert's EndpointDown does, on gatus_results_endpoint_success, so
+# probes are grouped and silenced in Alertmanager like everything else.
 metrics: true
 
 endpoints:
@@ -16,6 +11,3 @@ endpoints:
     interval: 1m
     conditions:
       - "[CONNECTED] == true"
-    alerts:
-      - type: matrix
-        send-on-resolved: true

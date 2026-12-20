@@ -130,6 +130,7 @@ The rules alert on symptoms someone has to act on, not on every cause. Critical 
 | `PVCFilling` | warning, critical | a mounted PVC under 15 % free for 15 m, under 5 % for 5 m |
 | `PVCOutOfInodes` | critical | under 5 % of a mounted PVC's inodes free for 5 m |
 | `CertificateExpiring` | critical | a certificate expires within 7 days: cert-manager renews at a third of the lifetime (~30 days for Let's Encrypt), so renewal has been failing for weeks |
+| `EndpointDown` | critical | a route fails Gatus' probe for 3 m |
 | `CertificateNotReady` | warning | a certificate isn't Ready for an hour, e.g. never issued |
 
 The always-firing `Watchdog` is never posted: kubbot alerts when it stops arriving, which covers vmalert, GreptimeDB, Alertmanager and the network between them. Pairs such as degraded and down, or the two `PVCFilling` severities, don't overlap, so a worsening problem escalates one alert instead of adding a second.
@@ -178,6 +179,14 @@ To see what fires, port-forward and read vmalert's own API:
 kubectl -n observability port-forward deploy/vmalert 18880:8880
 curl -s http://127.0.0.1:18880/api/v1/alerts
 ```
+
+### Probe a route
+
+Gatus requests every HTTPRoute on the `homelab` and `homelab-local` Gateways once a minute, through DNS and the Gateway like a user, and expects a 200. Coverage is opt-out, so a new app is watched without anyone remembering to add it. Gatus only measures: `EndpointDown` in vmalert alerts on its metrics, so a Gateway outage is one grouped message and silences work as usual.
+
+A route that doesn't answer 200 on its first path gets an override in its `gatus.home-operations.com/endpoint` annotation (`path`, `method`, `conditions`, `name`); `infrastructure/configs/tekton/triggers/httproute.yaml` is an example. To leave a route out, set `gatus.home-operations.com/enabled: "false"` with a comment saying why. Only a route's first hostname is probed.
+
+The Gateways carry the defaults (group, interval) in the same annotation. The sidecar doesn't re-render existing routes when only a Gateway changes: run `kubectl -n gatus rollout restart deploy/gatus` afterwards.
 
 ### Silence an alert
 

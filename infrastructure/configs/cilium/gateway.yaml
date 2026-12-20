@@ -10,9 +10,6 @@ metadata:
       group: apps
       # EndpointDown fires after 3m of failures: a 5m interval would make that one probe.
       interval: 1m
-      alerts:
-        - type: matrix
-          send-on-resolved: true
 spec:
   gatewayClassName: cilium
   listeners:

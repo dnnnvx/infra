@@ -10,9 +10,6 @@ spec:
   ingress:
     - fromEntities:
         - ingress
-    - fromEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: gatus
     # Flux alerts
     - fromEndpoints:
         - matchLabels:
