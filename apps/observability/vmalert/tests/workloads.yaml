@@ -45,17 +45,21 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, namespace: n, pod: slow, container: c, uid: u}
             exp_annotations:
+              reason: Restarting
               summary: "`n/slow` container `c` restarted 7 times in the last 6 hours"
   - interval: 1m
     input_series:
       - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="fast", container="c", uid="w"}'
         values: '0 1 2 3 4 5'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="n", pod="fast", container="c", uid="w", reason="Error"}'
+        values: '_ 1 1 1 1 1'
     alert_rule_test:
       - eval_time: 5m
         alertname: ContainerRestarting
         exp_alerts:
           - exp_labels: {severity: warning, namespace: n, pod: fast, container: c, uid: w}
             exp_annotations:
+              reason: Error
               summary: "`n/fast` container `c` restarted 5 times in the last 6 hours"
   # A deleted pod's alert ends with its series, not 6 hours later.
   - interval: 1m
@@ -68,6 +72,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, namespace: n, pod: gone, container: c, uid: x}
             exp_annotations:
+              reason: Restarting
               summary: "`n/gone` container `c` restarted 5 times in the last 6 hours"
       - eval_time: 7m
         alertname: ContainerRestarting
@@ -90,3 +95,70 @@ tests:
           - exp_labels: {severity: warning, namespace: n, job_name: migrate, condition: "true"}
             exp_annotations:
               summary: "Job `n/migrate` failed"
+  # Waiting 5m fires, with the reason as an annotation; ErrImagePull/ImagePullBackOff alternating stays one
+  # alert; a reason outside the list and a container that recovers in time don't fire. The reason shown is
+  # any series within the lookback: checked at 8m, after ErrImagePull's last sample left it.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_waiting_reason{namespace="n", pod="p", container="app", uid="u", reason="ErrImagePull"}'
+        values: '1 _ 1'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="n", pod="p", container="app", uid="u", reason="ImagePullBackOff"}'
+        values: '_ 1 _ 1x6'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="n", pod="q", container="init", uid="v", reason="CreateContainerConfigError"}'
+        values: '1x7'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="n", pod="r", container="app", uid="w", reason="ContainerCreating"}'
+        values: '1x7'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="n", pod="s", container="app", uid="x", reason="CrashLoopBackOff"}'
+        values: '1x2'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PodStuck
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: PodStuck
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: p, container: app}
+            exp_annotations:
+              reason: ImagePullBackOff
+              summary: "`n/p` container `app` is stuck in ImagePullBackOff"
+          - exp_labels: {severity: warning, namespace: n, pod: q, container: init}
+            exp_annotations:
+              reason: CreateContainerConfigError
+              summary: "`n/q` container `init` is stuck in CreateContainerConfigError"
+  # An OOM kill alerts for 15m after the restart, with the limit; an older OOM and a non-OOM restart don't.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="p", container="app", uid="u"}'
+        values: '0 0 1x30'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="n", pod="p", container="app", uid="u", reason="OOMKilled"}'
+        values: '_ _ 1x30'
+      - series: 'kube_pod_container_resource_limits{namespace="n", pod="p", container="app", uid="u", node="a", resource="memory", unit="byte"}'
+        values: '536870912x32'
+      - series: 'kube_pod_container_status_restarts_total{namespace="n", pod="e", container="app", uid="v"}'
+        values: '0 0 1x30'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="n", pod="e", container="app", uid="v", reason="Error"}'
+        values: '_ _ 1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerOOMKilled
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: p, container: app, uid: u}
+            exp_annotations:
+              reason: OOMKilled
+              summary: "`n/p` container `app` was OOM-killed at its 512MiB memory limit"
+      - eval_time: 20m
+        alertname: ContainerOOMKilled
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_phase{namespace="n", pod="big", uid="u", phase="Pending"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{namespace="n", pod="quick", uid="v", phase="Pending"}'
+        values: '1x5 0x15'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: PodPending
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: n, pod: big, uid: u, phase: Pending}
+            exp_annotations:
+              summary: "`n/big` has been Pending for 15 minutes: `kubectl describe pod` says why"

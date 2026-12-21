@@ -125,6 +125,9 @@ The rules alert on symptoms someone has to act on, not on every cause. Critical 
 | `DeploymentDown`, `StatefulSetDown`, `DaemonSetDown` | critical | no available replica for 5 m, while some are desired |
 | `DeploymentDegraded`, `StatefulSetDegraded`, `DaemonSetDegraded` | warning | fewer available than desired, but not zero, for 15 m |
 | `ContainerRestarting` | warning | more than 3 restarts in 6 hours: a fast crash loop, or a slow steady one such as an OOM kill every 48 minutes |
+| `PodStuck` | warning | a container waits for 5 m in `CrashLoopBackOff`, `ImagePullBackOff`/`ErrImagePull` or `CreateContainerConfigError` (the reason is an annotation, so the two pull reasons stay one alert) |
+| `ContainerOOMKilled` | warning | a container was OOM-killed in the last 15 m, with its memory limit: an event, so it resolves on its own |
+| `PodPending` | warning | a pod is Pending for 15 m: unschedulable, a volume that never attaches, an image that never arrives |
 | `JobFailed` | warning | a Job not owned by a CronJob failed (until it's deleted) |
 | `CronJobNotSucceeding` | warning | no success since the last schedule for an hour (failing or stuck), suspended ones excepted |
 | `PVCFilling` | warning, critical | a mounted PVC under 15 % free for 15 m, under 5 % for 5 m |

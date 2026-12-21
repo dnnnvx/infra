@@ -49,7 +49,7 @@ groups:
       # Catches what CrashLoopBackOff misses: a container that dies and runs for minutes each time. 6h, not 1h: on
       # 2026-12-17 Kyverno's admission controller was OOM-killed every ~48 min (684 times in 23 days), ~1.2 an hour.
       # A fast loop still fires at its 4th restart; the cost is resolving up to 6h after it stops.
-      # No `reason` label (kubsage's `!debug` needs one): joining kube_pod_container_status_last_terminated_reason
+      # `reason` is an annotation for kubbot's `!debug`, not a label: joining kube_pod_container_status_last_terminated_reason
       # would drop every container without that series, i.e. miss alerts.
       # The `and` with the instant series ends it once the pod is gone (its series stops): increase() over 6h alone
       # kept a deleted pod firing for 6 hours. increase() extrapolates (5.015 restarts): the summary rounds.
@@ -61,7 +61,54 @@ groups:
         labels:
           severity: warning
         annotations:
+          reason: '{{ with query (printf "kube_pod_container_status_last_terminated_reason{namespace=%q, pod=%q, container=%q}" $labels.namespace $labels.pod $labels.container) }}{{ . | first | label "reason" }}{{ else }}Restarting{{ end }}'
           summary: "`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` restarted {{ $value | printf \"%.0f\" }} times in the last 6 hours"
+      # Waiting instead of running for 5m. Identity without `reason`: ErrImagePull and ImagePullBackOff alternate
+      # for the same problem and would repost it. The reason is an annotation instead, which kubbot's `!debug`
+      # reads (kubsage only names it; it collects its own evidence).
+      - alert: PodStuck
+        expr: |
+          max by (namespace, pod, container) (
+            kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError"}
+            or
+            kube_pod_init_container_status_waiting_reason{reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError"}
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          reason: '{{ with query (printf "kube_pod_container_status_waiting_reason{namespace=%q, pod=%q, container=%q} or kube_pod_init_container_status_waiting_reason{namespace=%q, pod=%q, container=%q}" $labels.namespace $labels.pod $labels.container $labels.namespace $labels.pod $labels.container) }}{{ . | first | label "reason" }}{{ end }}'
+          summary: '`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` is stuck{{ with query (printf "kube_pod_container_status_waiting_reason{namespace=%q, pod=%q, container=%q} or kube_pod_init_container_status_waiting_reason{namespace=%q, pod=%q, container=%q}" $labels.namespace $labels.pod $labels.container $labels.namespace $labels.pod $labels.container) }} in {{ . | first | label "reason" }}{{ end }}'
+      # An OOM kill is an event: it alerts for the 15m after it, not for as long as it's the last termination
+      # (kubbot's check did that, and kept two one-off kills firing for days). Repeated kills keep it firing,
+      # and past 15m apart ContainerRestarting picks them up.
+      - alert: ContainerOOMKilled
+        expr: |
+          (
+            increase(kube_pod_container_status_restarts_total[15m]) > 0
+            and on (namespace, pod, container)
+            kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+          )
+          or
+          (
+            increase(kube_pod_init_container_status_restarts_total[15m]) > 0
+            and on (namespace, pod, container)
+            kube_pod_init_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+          )
+        labels:
+          severity: warning
+        annotations:
+          reason: OOMKilled
+          summary: '`{{ $labels.namespace }}/{{ $labels.pod }}` container `{{ $labels.container }}` was OOM-killed{{ with query (printf "kube_pod_container_resource_limits{namespace=%q, pod=%q, container=%q, resource=\"memory\"}" $labels.namespace $labels.pod $labels.container) }} at its {{ . | first | value | humanize1024 }}B memory limit{{ end }}'
+      # Unschedulable, a volume that never attaches, or an image pull that never ends. 15m: a large image or a
+      # slow init container is Pending too.
+      - alert: PodPending
+        expr: kube_pod_status_phase{phase="Pending"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "`{{ $labels.namespace }}/{{ $labels.pod }}` has been Pending for 15 minutes: `kubectl describe pod` says why"
       # A one-off Job stays failed until someone deletes it, which is the action wanted. CronJobs' Jobs are left to
       # CronJobNotSucceeding: their failed history outlives later successes.
       - alert: JobFailed
