@@ -1,0 +1,29 @@
+rule_files: [../rules/flux.yaml]
+evaluation_interval: 30s
+tests:
+  # Failing for good fires after 10m with its reason; a reason change doesn't make a second alert;
+  # a dependent, a suspended object and a slow upgrade don't fire.
+  - interval: 1m
+    input_series:
+      - series: 'flux_resource_info{kind="Kustomization", exported_namespace="flux-system", name="app", ready="False", reason="BuildFailed", suspended="False", revision="a"}'
+        values: '1x5 _x10'
+      - series: 'flux_resource_info{kind="Kustomization", exported_namespace="flux-system", name="app", ready="False", reason="HealthCheckFailed", suspended="False", revision="b"}'
+        values: '_x5 1x10'
+      - series: 'flux_resource_info{kind="Kustomization", exported_namespace="flux-system", name="child", ready="False", reason="DependencyNotReady", suspended="False", revision="a"}'
+        values: '1x15'
+      - series: 'flux_resource_info{kind="HelmRelease", exported_namespace="x", name="paused", ready="False", reason="InstallFailed", suspended="True", revision=""}'
+        values: '1x15'
+      - series: 'flux_resource_info{kind="HelmRelease", exported_namespace="x", name="slow", ready="Unknown", reason="Progressing", suspended="False", revision=""}'
+        values: '1x5 _x10'
+      - series: 'flux_resource_info{kind="HelmRelease", exported_namespace="x", name="slow", ready="True", reason="UpgradeSucceeded", suspended="False", revision=""}'
+        values: '_x5 1x10'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: FluxNotReady
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: FluxNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: Kustomization, exported_namespace: flux-system, name: app}
+            exp_annotations:
+              summary: "Kustomization `flux-system/app` isn't ready (HealthCheckFailed): `flux events` shows the error"

@@ -1,2 +1,6 @@
+# How often flux_resource_info is rebuilt from every Flux object (default 5m): FluxNotReady's
+# 10m only counts from the first report that sees the failure.
+reporting:
+  interval: 30s
 web:
   configSecretName: flux-web-config

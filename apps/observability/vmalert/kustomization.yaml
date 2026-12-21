@@ -16,3 +16,4 @@ configMapGenerator:
       - rules/storage.yaml
       - rules/certs.yaml
       - rules/endpoints.yaml
+      - rules/flux.yaml

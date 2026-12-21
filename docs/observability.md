@@ -130,6 +130,7 @@ The rules alert on symptoms someone has to act on, not on every cause. Critical 
 | `PVCFilling` | warning, critical | a mounted PVC under 15 % free for 15 m, under 5 % for 5 m |
 | `PVCOutOfInodes` | critical | under 5 % of a mounted PVC's inodes free for 5 m |
 | `CertificateExpiring` | critical | a certificate expires within 7 days: cert-manager renews at a third of the lifetime (~30 days for Let's Encrypt), so renewal has been failing for weeks |
+| `FluxNotReady` | warning | a Flux object (source, Kustomization, HelmRelease, image automation) isn't Ready for 10 m, unless it's suspended or only waiting on a dependency |
 | `EndpointDown` | critical | a route fails Gatus' probe for 3 m |
 | `CertificateNotReady` | warning | a certificate isn't Ready for an hour, e.g. never issued |
 

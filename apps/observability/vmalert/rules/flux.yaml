@@ -1,0 +1,19 @@
+# Flux couldn't fetch or apply something: git changes stop reaching the cluster. From the operator's
+# flux_resource_info, rebuilt from every Flux object at each report.
+groups:
+  - name: flux
+    rules:
+      # 10m: a HelmRelease upgrade or a slow source is not Ready while it progresses. Identity is kind,
+      # namespace and name: `reason` and `revision` change for the same problem and would repost it.
+      # DependencyNotReady is left out so only the root cause alerts, not everything that depends on it.
+      - alert: FluxNotReady
+        expr: |
+          max by (kind, exported_namespace, name) (
+            flux_resource_info{ready!="True", suspended!="True", reason!="DependencyNotReady"}
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            {{ $labels.kind }} `{{ $labels.exported_namespace }}/{{ $labels.name }}` isn't ready{{ with query (printf "flux_resource_info{kind=%q, exported_namespace=%q, name=%q}" $labels.kind $labels.exported_namespace $labels.name) }} ({{ . | first | label "reason" }}){{ end }}: `flux events` shows the error
