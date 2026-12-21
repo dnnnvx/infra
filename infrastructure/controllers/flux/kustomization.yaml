@@ -13,9 +13,15 @@ configMapGenerator:
       - values.yaml=values-operator.yaml
     options:
       disableNameSuffixHash: true
+      # A change reconciles the HelmRelease now, not at its next interval (up to 30m late).
+      labels:
+        reconcile.fluxcd.io/watch: Enabled
   - name: flux-instance-values
     namespace: flux-system
     files:
       - values.yaml=values-instance.yaml
     options:
       disableNameSuffixHash: true
+      # A change reconciles the HelmRelease now, not at its next interval (up to 30m late).
+      labels:
+        reconcile.fluxcd.io/watch: Enabled
