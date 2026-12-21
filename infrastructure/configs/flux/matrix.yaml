@@ -10,35 +10,8 @@ spec:
   secretRef:
     name: matrix-token
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
-kind: Alert
-metadata:
-  name: matrix
-  namespace: flux-system
-spec:
-  providerRef:
-    name: matrix
-  eventSeverity: error
-  eventSources:
-    - kind: GitRepository
-      name: "*"
-    - kind: OCIRepository
-      name: "*"
-    - kind: HelmRepository
-      name: "*"
-    - kind: HelmChart
-      name: "*"
-    - kind: Kustomization
-      name: "*"
-    - kind: HelmRelease
-      name: "*"
-    - kind: ImageRepository
-      name: "*"
-    - kind: ImagePolicy
-      name: "*"
-    - kind: ImageUpdateAutomation
-      name: "*"
----
+# Failures alert through vmalert's FluxNotReady and Alertmanager (grouped, silenceable).
+# Only changes made in the Flux web UI stay a direct notification: they're events, not conditions.
 apiVersion: notification.toolkit.fluxcd.io/v1beta3
 kind: Alert
 metadata:
