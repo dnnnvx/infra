@@ -1,6 +1,6 @@
 # Read-only. !ci and the CI alerts need the PipelineRuns, !tofu needs the one Terraform
-# and its stored plan, the Kyverno alerts need the PolicyReports of every namespace, and it
-# lists and watches the pods of every namespace.
+# and its stored plan, and the Kyverno alerts need the PolicyReports of every namespace. Stuck
+# pods are vmalert rules on kube-state-metrics, so the bot reads no pods outside tekton-ci.
 # Approving a plan stays with a person running kubectl.
 apiVersion: v1
 kind: ServiceAccount
@@ -112,26 +112,3 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: kubbot-ciliumpolicies
----
-# Pods of every namespace (list + watch only; no pods/log or exec outside tekton-ci)
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: kubbot-pods
-rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["list", "watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: kubbot-pods
-subjects:
-  - kind: ServiceAccount
-    name: kubbot
-    namespace: kubbot
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: kubbot-pods
