@@ -50,10 +50,14 @@ spec:
               port: http
             initialDelaySeconds: 2
           envFrom:
-            # TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (same bot/chat as gatus)
+            # TELEGRAM_TOKEN, TELEGRAM_CHAT_ID (same bot/chat as gatus)
             - secretRef:
                 name: casasulgorgo-secrets
           env:
             # adapter-node sits behind the Gateway; needed for form-action CSRF checks
             - name: ORIGIN
               value: https://casasulgorgo.net
+            # Behind Cloudflare and the Gateway every connection comes from a proxy: without this, all
+            # visitors share one contact form rate limit
+            - name: ADDRESS_HEADER
+              value: cf-connecting-ip
