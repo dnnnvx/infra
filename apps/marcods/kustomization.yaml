@@ -15,4 +15,4 @@ images:
   - name: marcods
     newName: registry.local.casasulgorgo.net/marcods/web
     newTag: production
-    digest: sha256:1677960683bc42244c35e97527f00b396415038422fd8fc4a623af5d67c39a06 # {"$imagepolicy": "flux-system:marcods-web:digest"}
+    digest: sha256:736b8af57f2c9e3b507700ce6d80ff6bbd1845eeb0a583a7625f2e0b3c1d469f # {"$imagepolicy": "flux-system:marcods-web:digest"}
