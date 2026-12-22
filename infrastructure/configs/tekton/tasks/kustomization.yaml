@@ -5,8 +5,7 @@ resources:
   - nix-build.yaml
   - flux-sync.yaml
   - sbom.yaml
-  - scan-image.yaml
-  - scan-source.yaml
+  - scan.yaml
   - release-image.yaml
   - validate-manifests.yaml
   - test-alert-rules.yaml

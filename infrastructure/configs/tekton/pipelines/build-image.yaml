@@ -5,8 +5,8 @@ metadata:
   namespace: tekton-ci
 spec:
   description: >-
-    Clone a commit, build its images under the commit tag, then SBOM + vulnerability scan them
-    in parallel. Holds no signing key and moves no release tag: Tekton Chains signs the result
+    Clone a commit, build its images under the commit tag, scan them for vulnerabilities, then
+    attach their SBOMs. Holds no signing key and moves no release tag: Tekton Chains signs the result
     once the run succeeds, and the release-image pipeline takes it from there.
   params:
     - name: repo-url
@@ -97,11 +97,27 @@ spec:
       workspaces:
         - name: source
           workspace: source
-    # After scan-source: attaches the lockfile SBOM it writes (and nix-build's closure SBOMs)
+    # No retries: the task retries its own network errors, and findings would only fail again
+    - name: scan
+      runAfter:
+        - build
+      taskRef:
+        name: scan
+      params:
+        - name: registry
+          value: $(params.registry)
+        - name: project
+          value: $(params.project)
+        - name: digests
+          value: $(tasks.build.results.digests)
+      workspaces:
+        - name: source
+          workspace: source
+    # After scan: attaches the lockfile SBOM it writes (and nix-build's closure SBOMs)
     - name: sbom
       retries: 2
       runAfter:
-        - scan-source
+        - scan
       taskRef:
         name: sbom
       workspaces:
@@ -114,33 +130,6 @@ spec:
           value: $(params.project)
         - name: digests
           value: $(tasks.build.results.digests)
-    # grype's vulnerability DB download is the usual flake
-    - name: scan
-      retries: 2
-      runAfter:
-        - build
-      taskRef:
-        name: scan-image
-      params:
-        - name: registry
-          value: $(params.registry)
-        - name: project
-          value: $(params.project)
-        - name: digests
-          value: $(tasks.build.results.digests)
-      workspaces:
-        - name: source
-          workspace: source
-    # Lockfiles: what scan-image can't see in bundled, static or Nix images
-    - name: scan-source
-      retries: 2
-      runAfter:
-        - build
-      taskRef:
-        name: scan-source
-      workspaces:
-        - name: source
-          workspace: source
   finally:
     - name: status-result
       taskRef:

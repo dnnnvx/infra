@@ -10,8 +10,8 @@ Pushes to this repository run a separate, read-only validation pipeline
 ```
 git push main (GitHub) ──signed webhook──▶ ci.casasulgorgo.net ─▶ EventListener "github" (tekton-ci)
     interceptors: github (HMAC check) ─▶ cel (filter + tags)
-    └▶ PipelineRun build-image: clone ─▶ build (nix-build)          ─┬▶ scan (grype on the image)
-                                          │ push :<sha>                └▶ scan-source (grype on lockfiles) ─▶ sbom (oras attach)
+    └▶ PipelineRun build-image: clone ─▶ build (nix-build) ─▶ scan (grype: lockfiles + images) ─▶ sbom (oras attach)
+                                          │ push :<sha>
                                           ▼
                   zot (registry.local.casasulgorgo.net, LAN Gateway, public TLS)
                                           ▲ image signature + SLSA v1 provenance (OCI referrers)
@@ -48,7 +48,7 @@ rollback is a `git revert`.
 | `infrastructure/controllers/zot/` | zot HelmRelease, config (`values.yaml`), SOPS secrets (htpasswd, OIDC client, session keys), UI-only HTTPRoute |
 | `infrastructure/configs/tekton/` | `tekton-ci` namespace and its fences, RBAC, push credentials, Chains public key (`chains.pub` → ConfigMap `chains-public-key` and the Kyverno policy `image-policy.yaml`), webhook HMAC secret, dashboard HTTPRoute |
 | `infrastructure/controllers/kyverno/` | Kyverno (admission controller only), enforcing `image-policy.yaml` |
-| `infrastructure/configs/tekton/tasks/` | one file per Task (`git-clone`, `nix-build`, `sbom`, `scan-image`, `scan-source`, `release-image`, `flux-sync`, `validate-manifests`, `lint-tofu`, `checkov`, `trufflehog`) |
+| `infrastructure/configs/tekton/tasks/` | one file per Task (`git-clone`, `nix-build`, `scan`, `sbom`, `release-image`, `flux-sync`, `validate-manifests`, `lint-tofu`, `checkov`, `trufflehog`) |
 | `infrastructure/configs/tekton/pipelines/` | one file per Pipeline (`build-image`, `release-image`, `validate-infra`) |
 | `infrastructure/configs/tekton/triggers/` | TriggerTemplates, EventListeners (`github`: public webhooks; `tekton-events`: internal CloudEvents), the `github-webhook` HMAC Secret, this repo's Trigger (`trigger-infra.yaml`), the release Trigger (`trigger-release.yaml`), webhook HTTPRoute |
 | `.checkov.yaml`, `tofu/.tflint.hcl` | scanner config for `validate-infra` |
@@ -62,13 +62,12 @@ rollback is a `git revert`.
 **build-image** (started by the app's Trigger) clones, builds and pushes each image under its commit tag only,
 then:
 
-- **scan**: grype scans the image and fails the run on vulnerabilities of severity `high` or worse that have a
-  fix (`fail-on` param, `--only-fixed`). Unfixable CVEs don't block a release.
-- **scan-source** (in parallel with scan): the same check on the repository's lockfiles, see
-  [Vulnerability scans](#vulnerability-scans). Both honour the repo's time-boxed `.grype-ignore`.
-- **sbom** (after scan-source): oras attaches SBOMs to each image as OCI referrers: the image's own
+- **scan**: grype scans the repository's lockfiles and each image, and fails the run on vulnerabilities of severity
+  `high` or worse that have a fix (`fail-on` param, `--only-fixed`). Unfixable CVEs don't block a release. It
+  honours the repo's time-boxed `.grype-ignore`, see [Vulnerability scans](#vulnerability-scans).
+- **sbom** (after scan): oras attaches SBOMs to each image as OCI referrers: the image's own
   (`application/spdx+json` from syft, or for nix-build the closure's `application/vnd.cyclonedx+json` from
-  sbomnix) and `source-lockfiles.cdx.json` from scan-source. The image SBOM's blob digest is the `sboms` result.
+  sbomnix) and `source-lockfiles.cdx.json` from scan. The image SBOM's blob digest is the `sboms` result.
 
 The pipeline has no signing key and never moves `latest`/`production`.
 
@@ -328,11 +327,22 @@ the network, and the pod's egress policy is the fence. Reproducibility still res
 
 ## Vulnerability scans
 
-`scan-image` runs grype on the pushed image, which sees OS package databases (dpkg/apk) and Nix store paths
-(by name and version, blind to nixpkgs' CVE patches). That misses dependencies adapter-node bundles into
-`build/` and statically linked Rust/Go binaries. `scan-source` (after `build`) closes the gap: syft catalogs the repository's lockfiles
-(npm devDependencies included, since adapter-node bundles them) and grype fails the run on a fixable
-vulnerability of `fail-on` severity (default high) or worse.
+The `scan` task runs grype twice over:
+
+- **On each pushed image**, where it sees OS package databases (dpkg/apk) and Nix store paths (by name and
+  version, blind to nixpkgs' CVE patches). That misses dependencies adapter-node bundles into `build/` and
+  statically linked Rust/Go binaries.
+- **On the repository's lockfiles**, which closes that gap: syft catalogs them first (npm devDependencies
+  included, since adapter-node bundles them).
+
+Either fails the run on a fixable vulnerability of `fail-on` severity (default high) or worse, but only after
+everything is scanned, so one run lists all there is to fix.
+
+It is one task because of grype's database: a 235 MB download that unpacks to over 4 GB, which takes minutes on the
+nodes' disks (December 2026: under a minute to download, over 7 to unpack). Two parallel tasks unpacked it
+twice, often on the same disk. For the same reason the pipeline task has no `retries`: the script retries failed
+downloads and registry errors itself, keeping the database, and never repeats a scan that found something (grype
+exits with 2 for findings, 1 for errors).
 
 nix-build checks each image's runtime closure (node, glibc, …) with vulnix rather than grype: vulnix skips CVEs
 that a nixpkgs patch names (`CVE-<id>.patch`), where grype's CPE matching would report nixpkgs' backports as
@@ -350,14 +360,14 @@ The trade-off: during an NVD stall a build can ship with a CVE published after N
 
 A failing sync shows up as a `CrashLoopBackOff` alert from kubbot (`restartPolicy: OnFailure`). To refresh it by hand, run `kubectl -n nvd-mirror create job --from=cronjob/nvd-mirror nvd-mirror-manual` once Flux has applied the current CronJob.
 
-Exceptions to both grype scans go in `.grype-ignore` at the repository root, one per line:
+Exceptions to the grype scans go in `.grype-ignore` at the repository root, one per line:
 
 ```
 # <CVE/GHSA id> <until YYYY-MM-DD> <reason>
 CVE-2026-124709 2026-12-23 openssl 3.5.10 not in nixpkgs yet
 ```
 
-The scan tasks turn it into a grype config holding only those `ignore` ids, so a repo can't loosen any other
+The scan task turns it into a grype config holding only those `ignore` ids, so a repo can't loosen any other
 option or ignore a whole package. A malformed line, or one past its `until` date, fails the run.
 
 ## Build isolation (`tekton-ci`)

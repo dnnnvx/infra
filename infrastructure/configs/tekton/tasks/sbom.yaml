@@ -8,7 +8,7 @@ spec:
     Attaches SBOMs to each built image in the registry as OCI 1.1 referrers (oras), like Konflux's
     build tasks do: one for the image (CycloneDX of the Nix closure from nix-build when there is
     one, since syft finds no package database in a Nix image; else SPDX from syft), plus the
-    source lockfiles' CycloneDX SBOM from scan-source.
+    source lockfiles' CycloneDX SBOM from the scan task.
   params:
     - name: registry
       type: string
