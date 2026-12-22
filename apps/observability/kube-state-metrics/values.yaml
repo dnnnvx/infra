@@ -32,3 +32,88 @@ resources:
     memory: 64Mi
   limits:
     memory: 128Mi
+# Custom-resource-state: status of CRDs the alert rules need (rules/policies.yaml), as
+# `kube_customresource_<name>`. Labels hold only names and short fixed texts: every Kyverno result's
+# message is `success` while it passes, and a valid Cilium policy's message never changes.
+customResourceState:
+  enabled: true
+  config:
+    kind: CustomResourceStateMetrics
+    spec:
+      resources:
+        # One series per result: a report is per resource, so this grows with pods and rules.
+        - &policyreport
+          groupVersionKind: {group: wgpolicyk8s.io, version: v1alpha2, kind: PolicyReport}
+          labelsFromPath:
+            namespace: [metadata, namespace]
+            resource_kind: [scope, kind]
+            resource: [scope, name]
+          metrics:
+            - name: policyreport_result
+              help: A Kyverno policy rule's result on one resource
+              each:
+                type: Info
+                info:
+                  path: [results]
+                  labelsFromPath:
+                    policy: [policy]
+                    rule: [rule]
+                    result: [result]
+                    message: [message]
+        - <<: *policyreport
+          groupVersionKind: {group: wgpolicyk8s.io, version: v1alpha2, kind: ClusterPolicyReport}
+        # 1 when the condition is True. `namespace` is absent on the cluster-wide kind.
+        - &ciliumpolicy
+          groupVersionKind: {group: cilium.io, version: v2, kind: CiliumNetworkPolicy}
+          labelsFromPath:
+            namespace: [metadata, namespace]
+            name: [metadata, name]
+          metrics:
+            - name: cilium_policy_condition
+              help: A Cilium network policy's condition, 1 when True
+              each:
+                type: Gauge
+                gauge:
+                  path: [status, conditions]
+                  labelsFromPath:
+                    type: [type]
+                    message: [message]
+                  valueFrom: [status]
+        - <<: *ciliumpolicy
+          groupVersionKind: {group: cilium.io, version: v2, kind: CiliumClusterwideNetworkPolicy}
+        - groupVersionKind: {group: infra.contrib.fluxcd.io, version: v1alpha2, kind: Terraform}
+          labelsFromPath:
+            namespace: [metadata, namespace]
+            name: [metadata, name]
+          metrics:
+            # Status as a label: Ready is Unknown both while planning and while a plan waits.
+            - name: terraform_condition
+              help: A Terraform object's condition
+              each:
+                type: Info
+                info:
+                  path: [status, conditions]
+                  labelsFromPath:
+                    type: [type]
+                    status: [status]
+                    reason: [reason]
+            # Absent when no plan waits: an Info series with no label found isn't produced.
+            - name: terraform_pending_plan
+              help: The plan waiting for approval
+              each:
+                type: Info
+                info:
+                  labelsFromPath:
+                    plan: [status, plan, pending]
+rbac:
+  # Read-only, and only the kinds above.
+  extraRules:
+    - apiGroups: [wgpolicyk8s.io]
+      resources: [policyreports, clusterpolicyreports]
+      verbs: [list, watch]
+    - apiGroups: [cilium.io]
+      resources: [ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies]
+      verbs: [list, watch]
+    - apiGroups: [infra.contrib.fluxcd.io]
+      resources: [terraforms]
+      verbs: [list, watch]

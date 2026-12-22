@@ -1,0 +1,58 @@
+# Policies and infrastructure code that stopped doing their job, from kube-state-metrics'
+# custom-resource-state metrics (`kube_customresource_*`, see the kube-state-metrics values).
+# Messages, reasons and plan names are looked up for the text and never part of an alert's
+# identity: a new wording for the same problem would repost it.
+groups:
+  - name: policies
+    rules:
+      # `error` too: Kyverno couldn't evaluate the policy on that resource, so it isn't enforced
+      # there either. 5m rides out a report rewritten mid-scan.
+      - alert: KyvernoPolicyFailure
+        expr: |
+          max by (namespace, resource_kind, resource, policy, rule, result) (
+            kube_customresource_policyreport_result{result=~"fail|error"}
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          # For `!debug`: kubsage's input. `namespace` is empty for a ClusterPolicyReport.
+          message: '{{ with query (printf "kube_customresource_policyreport_result{namespace=%q, resource_kind=%q, resource=%q, policy=%q, rule=%q, result=%q}" $labels.namespace $labels.resource_kind $labels.resource $labels.policy $labels.rule $labels.result) }}{{ . | first | label "message" }}{{ end }}'
+          summary: '`{{ $labels.policy }}/{{ $labels.rule }}` {{ $labels.result }}s on {{ $labels.resource_kind }} `{{ with $labels.namespace }}{{ . }}/{{ end }}{{ $labels.resource }}`{{ with query (printf "kube_customresource_policyreport_result{namespace=%q, resource_kind=%q, resource=%q, policy=%q, rule=%q, result=%q}" $labels.namespace $labels.resource_kind $labels.resource $labels.policy $labels.rule $labels.result) }}: {{ . | first | label "message" }}{{ end }}'
+
+      # Cilium skips an invalid policy entirely, so what it should allow or deny isn't enforced:
+      # a short wait. A cluster-wide policy has no namespace.
+      - alert: CiliumPolicyInvalid
+        expr: |
+          max by (customresource_kind, namespace, name) (
+            kube_customresource_cilium_policy_condition{type="Valid"}
+          ) == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          message: '{{ with query (printf "kube_customresource_cilium_policy_condition{customresource_kind=%q, namespace=%q, name=%q, type=\"Valid\"} == 0" $labels.customresource_kind $labels.namespace $labels.name) }}{{ . | first | label "message" }}{{ end }}'
+          summary: '{{ $labels.customresource_kind }} `{{ with $labels.namespace }}{{ . }}/{{ end }}{{ $labels.name }}` isn''t enforced{{ with query (printf "kube_customresource_cilium_policy_condition{customresource_kind=%q, namespace=%q, name=%q, type=\"Valid\"} == 0" $labels.customresource_kind $labels.namespace $labels.name) }}: {{ . | first | label "message" }}{{ end }}'
+
+      # The cluster drifted from git, or git changed, and a plan waits for a person to approve it.
+      # 5m: the plan text is stored right after the plan, and `!tofu` shows it from there.
+      - alert: TofuDrift
+        expr: max by (namespace, name) (kube_customresource_terraform_pending_plan)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'tofu `{{ $labels.namespace }}/{{ $labels.name }}` has a plan to apply{{ with query (printf "kube_customresource_terraform_pending_plan{namespace=%q, name=%q}" $labels.namespace $labels.name) }} (`{{ . | first | label "plan" }}`){{ end }}: `!tofu` shows it'
+
+      # A plan or apply that fails. Flux's own metrics don't cover Terraform objects. Only False:
+      # Ready is Unknown while it plans and while a plan waits for approval (TofuDrift's case).
+      - alert: TofuNotReady
+        expr: |
+          max by (namespace, name) (
+            kube_customresource_terraform_condition{type="Ready", status="False", reason!="TerraformPlannedWithChanges"}
+          )
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'tofu `{{ $labels.namespace }}/{{ $labels.name }}` isn''t ready{{ with query (printf "kube_customresource_terraform_condition{namespace=%q, name=%q, type=\"Ready\"}" $labels.namespace $labels.name) }} ({{ . | first | label "reason" }}){{ end }}: `kubectl -n {{ $labels.namespace }} describe terraform {{ $labels.name }}` shows the error'

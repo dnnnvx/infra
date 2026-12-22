@@ -1,0 +1,82 @@
+rule_files: [../rules/policies.yaml]
+evaluation_interval: 30s
+tests:
+  # A failing result fires after 5m with its message, a cluster report's too; a pass doesn't.
+  - interval: 1m
+    input_series:
+      - series: 'kube_customresource_policyreport_result{namespace="app", resource_kind="Pod", resource="web-1", policy="signed", rule="check", result="fail", message="no signatures"}'
+        values: '1x10'
+      - series: 'kube_customresource_policyreport_result{resource_kind="Namespace", resource="app", policy="labels", rule="team", result="error", message="variable not found"}'
+        values: '1x10'
+      - series: 'kube_customresource_policyreport_result{namespace="app", resource_kind="Pod", resource="web-2", policy="signed", rule="check", result="pass", message="success"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KyvernoPolicyFailure
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: KyvernoPolicyFailure
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: app, resource_kind: Pod, resource: web-1, policy: signed, rule: check, result: fail}
+            exp_annotations:
+              message: no signatures
+              summary: "`signed/check` fails on Pod `app/web-1`: no signatures"
+          - exp_labels: {severity: warning, resource_kind: Namespace, resource: app, policy: labels, rule: team, result: error}
+            exp_annotations:
+              message: variable not found
+              summary: "`labels/team` errors on Namespace `app`: variable not found"
+
+  # An invalid policy fires after 2m with Cilium's reason, a cluster-wide one too; a valid one doesn't.
+  - interval: 1m
+    input_series:
+      - series: 'kube_customresource_cilium_policy_condition{customresource_kind="CiliumNetworkPolicy", namespace="app", name="web", type="Valid", message="Invalid CiliumNetworkPolicy spec: bad port"}'
+        values: '0x5'
+      - series: 'kube_customresource_cilium_policy_condition{customresource_kind="CiliumClusterwideNetworkPolicy", name="deny", type="Valid", message="Invalid CiliumClusterwideNetworkPolicy spec: empty"}'
+        values: '0x5'
+      - series: 'kube_customresource_cilium_policy_condition{customresource_kind="CiliumNetworkPolicy", namespace="app", name="ok", type="Valid", message="Policy validation succeeded"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CiliumPolicyInvalid
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: CiliumPolicyInvalid
+        exp_alerts:
+          - exp_labels: {severity: warning, customresource_kind: CiliumNetworkPolicy, namespace: app, name: web}
+            exp_annotations:
+              message: "Invalid CiliumNetworkPolicy spec: bad port"
+              summary: "CiliumNetworkPolicy `app/web` isn't enforced: Invalid CiliumNetworkPolicy spec: bad port"
+          - exp_labels: {severity: warning, customresource_kind: CiliumClusterwideNetworkPolicy, name: deny}
+            exp_annotations:
+              message: "Invalid CiliumClusterwideNetworkPolicy spec: empty"
+              summary: "CiliumClusterwideNetworkPolicy `deny` isn't enforced: Invalid CiliumClusterwideNetworkPolicy spec: empty"
+
+  # A pending plan fires after 5m and a new plan keeps it one alert; a failing object fires after
+  # 15m, but not while it plans or waits for approval.
+  - interval: 1m
+    input_series:
+      - series: 'kube_customresource_terraform_pending_plan{namespace="flux-system", name="production", plan="plan-main-a"}'
+        values: '1x3 _x10'
+      - series: 'kube_customresource_terraform_pending_plan{namespace="flux-system", name="production", plan="plan-main-b"}'
+        values: '_x3 1x10'
+      - series: 'kube_customresource_terraform_condition{namespace="flux-system", name="production", type="Ready", status="Unknown", reason="TerraformPlannedWithChanges"}'
+        values: '1x20'
+      - series: 'kube_customresource_terraform_condition{namespace="flux-system", name="broken", type="Ready", status="False", reason="TerraformAppliedFail"}'
+        values: '1x20'
+    alert_rule_test:
+      # 9m: promtool keeps the old plan's series for its 5m lookback, GreptimeDB doesn't.
+      - eval_time: 9m
+        alertname: TofuDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: flux-system, name: production}
+            exp_annotations:
+              summary: "tofu `flux-system/production` has a plan to apply (`plan-main-b`): `!tofu` shows it"
+      - eval_time: 14m
+        alertname: TofuNotReady
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: TofuNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: flux-system, name: broken}
+            exp_annotations:
+              summary: "tofu `flux-system/broken` isn't ready (TerraformAppliedFail): `kubectl -n flux-system describe terraform broken` shows the error"
