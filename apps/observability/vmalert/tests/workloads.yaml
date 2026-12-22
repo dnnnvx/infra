@@ -149,12 +149,17 @@ tests:
       - eval_time: 20m
         alertname: ContainerOOMKilled
         exp_alerts: []
+  # Pending for 15m fires; a pod that recovers doesn't, nor one PodStuck already reports (a failing pull).
   - interval: 1m
     input_series:
       - series: 'kube_pod_status_phase{namespace="n", pod="big", uid="u", phase="Pending"}'
         values: '1x20'
       - series: 'kube_pod_status_phase{namespace="n", pod="quick", uid="v", phase="Pending"}'
         values: '1x5 0x15'
+      - series: 'kube_pod_status_phase{namespace="n", pod="pull", uid="w", phase="Pending"}'
+        values: '1x20'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="n", pod="pull", container="app", uid="w", reason="ImagePullBackOff"}'
+        values: '1x20'
     alert_rule_test:
       - eval_time: 17m
         alertname: PodPending
