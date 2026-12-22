@@ -15,4 +15,4 @@ images:
   - name: casasulgorgo
     newName: registry.local.casasulgorgo.net/casasulgorgo/web
     newTag: production
-    digest: sha256:cb63d1b6cdaeb2633c1ca0ee84ac26cc2c193815215202752d7749e46f13875d # {"$imagepolicy": "flux-system:casasulgorgo-web:digest"}
+    digest: sha256:c9a8ed04848a697b8955f89134bb6b8c5f9ecdcac1b759e3285d693a23fba21b # {"$imagepolicy": "flux-system:casasulgorgo-web:digest"}
