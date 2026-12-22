@@ -14,7 +14,7 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: gatus
   egress:
-    # DNS through the Cilium proxy so toFQDNs can learn the Telegram IPs
+    # DNS through the Cilium proxy so toFQDNs can learn the IPs of the hosts below
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: kube-system
@@ -28,9 +28,10 @@ spec:
           rules:
             dns:
               - matchPattern: "*"
-    # Telegram Bot API (form notifications)
+    # Telegram Bot API (form notifications), Open-Meteo (weather)
     - toFQDNs:
         - matchName: api.telegram.org
+        - matchName: api.open-meteo.com
       toPorts:
         - ports:
             - port: "443"
