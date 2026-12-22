@@ -67,7 +67,8 @@ roleRef:
   kind: Role
   name: kubbot-tofu
 ---
-# Kyverno alerts: FAIL results from both Kyverno policies (written by Kyverno's reports controller)
+# !kyverno: FAIL results from both Kyverno policies (written by Kyverno's reports controller). Only
+# list: the KyvernoPolicyFailure alert is a vmalert rule on kube-state-metrics, so the bot watches nothing.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -75,7 +76,7 @@ metadata:
 rules:
   - apiGroups: ["wgpolicyk8s.io"]
     resources: ["policyreports", "clusterpolicyreports"]
-    verbs: ["list", "watch"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -90,7 +91,8 @@ roleRef:
   kind: ClusterRole
   name: kubbot-policyreports
 ---
-# Cilium alerts: network policies whose Valid condition is False, which Cilium doesn't enforce
+# !cilium: network policies whose Valid condition is False, which Cilium doesn't enforce. Only list,
+# like !kyverno: CiliumPolicyInvalid is a vmalert rule.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -98,7 +100,7 @@ metadata:
 rules:
   - apiGroups: ["cilium.io"]
     resources: ["ciliumnetworkpolicies", "ciliumclusterwidenetworkpolicies"]
-    verbs: ["list", "watch"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
