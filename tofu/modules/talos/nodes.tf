@@ -92,6 +92,12 @@ locals {
             env = {
               GOMEMLIMIT = "3000MiB"
             }
+            # Request near its 7-day peak (2.4 GiB, 2026-12-23) so the scheduler counts it (Talos'
+            # default is 512Mi); limit above GOMEMLIMIT so Go's GC works before the cgroup kills it.
+            resources = {
+              requests = { memory = "2Gi" }
+              limits   = { memory = "4Gi" }
+            }
             # Talos' default logs every request (~120 events/s, mostly lease renewals and
             # controllers' reads). Keep all writes, all secret access and everything humans do.
             # First matching rule wins.

@@ -4,6 +4,7 @@ resources:
   - linstor-cluster.yaml
   - satellite-configuration.yaml
   - satellite-heap.yaml
+  - satellite-memory.yaml
   - storage-pool.yaml
   - storage-class.yaml
   - storage-class-scratch.yaml

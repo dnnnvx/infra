@@ -33,6 +33,8 @@ The node labels are set by Tofu via the Talos machine config.
 `satellite-heap.yaml` caps the satellite JVM on the control plane (diskless tie-breaker) at `-Xmx256m`;
 the image default is `-Xmx2G`.
 
+`satellite-memory.yaml` gives every satellite a memory request near its real use (about 350Mi) and a limit at about twice that, so the scheduler counts it: an OOM restarts the satellite while DRBD, in the kernel, keeps serving.
+
 ## DRBD tuning
 
 `linstor-cluster.yaml` sets DRBD options for every volume. They favour availability over write latency:

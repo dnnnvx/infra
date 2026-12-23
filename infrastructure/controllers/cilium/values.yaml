@@ -62,3 +62,18 @@ bandwidthManager:
 bpfClockProbe: true
 k8sServiceHost: "192.168.0.100"
 k8sServicePort: "6443"
+# Memory at the 7-day peak plus margin (2026-12-23: agent 332-464Mi, Envoy 68-93Mi per node), so the
+# scheduler counts what each node really runs; until then both requested nothing and CI could fill a
+# node that looked empty. Limits at about twice the peak: a leak is capped instead of starving the
+# node, and an OOM-killed agent or Envoy restarts while the BPF datapath keeps forwarding.
+resources:
+  requests:
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+envoy:
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 256Mi

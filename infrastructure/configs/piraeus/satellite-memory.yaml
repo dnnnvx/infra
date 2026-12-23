@@ -1,0 +1,19 @@
+# Memory at the 7-day peak plus margin (2026-12-23: 292-342Mi per node), so the scheduler counts what
+# the satellite really uses; it requested nothing before. Limit at about twice the peak: a leak is
+# capped instead of starving the node, and an OOM restarts the satellite while DRBD (in the kernel)
+# keeps serving and replicating. Every node: the control-plane heap cap in satellite-heap.yaml stays.
+apiVersion: piraeus.io/v1
+kind: LinstorSatelliteConfiguration
+metadata:
+  name: memory
+  namespace: piraeus-datastore
+spec:
+  podTemplate:
+    spec:
+      containers:
+        - name: linstor-satellite
+          resources:
+            requests:
+              memory: 384Mi
+            limits:
+              memory: 768Mi
