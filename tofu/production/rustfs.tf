@@ -21,7 +21,12 @@ provider "rustfs" {
 # (Flux's deploy key included, since all bootstrap Secrets are one resource). The access key is the
 # client name; the module creates each user with these keys once RustFS runs.
 locals {
-  rustfs_clients = toset(["nix-cache-read", "nix-cache-write", "nvd-mirror-write"])
+  # Apps whose CNPG cluster backs up to RustFS: each gets its own user and a Secret in its namespace
+  cnpg_backup_apps = toset(["bookorbit", "norish"])
+  rustfs_clients = setunion(
+    ["nix-cache-read", "nix-cache-write", "nvd-mirror-write"],
+    [for app in local.cnpg_backup_apps : "cnpg-backups-${app}"],
+  )
   rustfs_credentials = {
     for name in local.rustfs_clients : name => {
       AWS_ACCESS_KEY_ID     = name
@@ -46,5 +51,6 @@ moved {
 module "rustfs" {
   source = "../modules/rustfs"
 
-  secret_keys = { for name, key in random_password.rustfs_clients : name => key.result }
+  secret_keys      = { for name, key in random_password.rustfs_clients : name => key.result }
+  cnpg_backup_apps = local.cnpg_backup_apps
 }

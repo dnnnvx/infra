@@ -9,3 +9,8 @@ variable "secret_keys" {
   type        = map(string)
   sensitive   = true
 }
+
+variable "cnpg_backup_apps" {
+  description = "Apps whose CNPG cluster backs up to the cnpg-backups bucket, each under its own prefix with its own user (access key cnpg-backups-<app>)."
+  type        = set(string)
+}

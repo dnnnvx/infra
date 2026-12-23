@@ -91,3 +91,41 @@ resource "rustfs_user" "clients" {
 
   policy = rustfs_policy.clients[each.key].name
 }
+
+# CNPG base backups and WAL (docs/storage.md#database-backups), one prefix per app. Not disposable:
+# no force_destroy, and no lifecycle rule, because expiring objects by age would delete WAL that a
+# kept backup still needs. The plugin's retentionPolicy removes old backups together with their WAL.
+resource "rustfs_bucket" "cnpg_backups" {
+  name = "cnpg-backups"
+}
+
+# Each app's user reaches only its own prefix, so a compromised database can't read or delete
+# another app's backups. Delete is needed: the plugin enforces retention itself.
+resource "rustfs_policy" "cnpg_backups" {
+  for_each = var.cnpg_backup_apps
+
+  name = "cnpg-backups-${each.key}"
+  statement = [
+    {
+      effect   = "Allow"
+      action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+      resource = ["arn:aws:s3:::${rustfs_bucket.cnpg_backups.name}/${each.key}/*"]
+    },
+    {
+      effect    = "Allow"
+      action    = ["s3:ListBucket", "s3:GetBucketLocation"]
+      resource  = ["arn:aws:s3:::${rustfs_bucket.cnpg_backups.name}"]
+      condition = { StringLike = { "s3:prefix" = ["${each.key}/*"] } }
+    },
+  ]
+}
+
+resource "rustfs_user" "cnpg_backups" {
+  for_each = var.cnpg_backup_apps
+
+  access_key = "cnpg-backups-${each.key}"
+  secret_key = var.secret_keys["cnpg-backups-${each.key}"]
+  status     = "enabled"
+
+  policy = rustfs_policy.cnpg_backups[each.key].name
+}

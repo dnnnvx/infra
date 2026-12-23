@@ -28,13 +28,15 @@ module "k8s" {
   flux_instance_values = file("${path.module}/../../infrastructure/controllers/flux/values-instance.yaml")
 
   namespaces = [
+    "bookorbit",
     "cert-manager",
     "ddns",
+    "norish",
     "rustfs",
     "tekton-ci",
   ]
 
-  secrets = [
+  secrets = concat([
     {
       name      = "flux-system"
       namespace = "flux-system"
@@ -98,5 +100,15 @@ module "k8s" {
         domains = join(",", compact(["casasulgorgo.net", "marcods.dev", var.wireguard_hostname]))
       }
     },
-  ]
+    ], [
+    # The app's CNPG cluster (ObjectStore in apps/<app>/cnpg-backup.yaml) uploads base backups and WAL
+    for app in local.cnpg_backup_apps : {
+      name      = "cnpg-backups"
+      namespace = app
+      data = {
+        ACCESS_KEY_ID     = local.rustfs_credentials["cnpg-backups-${app}"].AWS_ACCESS_KEY_ID
+        ACCESS_SECRET_KEY = local.rustfs_credentials["cnpg-backups-${app}"].AWS_SECRET_ACCESS_KEY
+      }
+    }
+  ])
 }
