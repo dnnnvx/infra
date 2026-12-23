@@ -1,0 +1,35 @@
+# Barman Cloud plugin: CNPG's backups to an object store (RustFS, docs/storage.md#database-backups).
+# It must run in the operator's namespace, and it gets its gRPC mTLS certificates from cert-manager,
+# so the operator and cert-manager have to be up first.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: plugin-barman-cloud
+  namespace: cnpg-system
+spec:
+  interval: 30m
+  dependsOn:
+    - name: cnpg
+      namespace: cnpg-system
+    - name: cert-manager
+      namespace: cert-manager
+  chart:
+    spec:
+      chart: plugin-barman-cloud
+      version: ">=0.9.0 <1.0.0"
+      sourceRef:
+        kind: HelmRepository
+        name: cnpg
+        namespace: cnpg-system
+      interval: 24h
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
