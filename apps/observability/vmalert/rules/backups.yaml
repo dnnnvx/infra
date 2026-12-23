@@ -1,0 +1,34 @@
+# CNPG backups to RustFS (docs/storage.md#database-backups), from the Postgres pods' metrics: `cluster` is the
+# CNPG Cluster (relabelled from cnpg.io/cluster), stable across pod restarts.
+groups:
+  - name: backups
+    rules:
+      # Finished WAL segments Postgres couldn't upload yet. Normally 0, briefly 1. Postgres keeps every one it
+      # couldn't archive, so a stuck upload (RustFS down or full, a revoked key) fills the 2Gi data volume and
+      # stops the database: critical, well before PVCFilling would notice.
+      - alert: PostgresWALArchivingStuck
+        expr: max by (namespace, cluster) (cnpg_collector_pg_wal_archive_status{value="ready"}) > 2
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Postgres `{{ $labels.namespace }}/{{ $labels.cluster }}` has {{ $value }} WAL segments it can't upload to RustFS: its volume fills until the database stops"
+      # The newest failure is newer than the newest success: the last attempt failed. Never-failed reports 0.
+      - alert: PostgresBackupFailed
+        expr: |
+          max by (namespace, cluster) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp)
+          > max by (namespace, cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres `{{ $labels.namespace }}/{{ $labels.cluster }}`'s last backup failed: `kubectl -n {{ $labels.namespace }} get backups`"
+      # Nightly schedule plus 2h of slack. Also catches a schedule that stopped or was suspended, which
+      # never produces a failure. A cluster that never backed up reports 0, so it fires too.
+      - alert: PostgresBackupMissing
+        expr: time() - max by (namespace, cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 26 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres `{{ $labels.namespace }}/{{ $labels.cluster }}` has no backup newer than 26h"
