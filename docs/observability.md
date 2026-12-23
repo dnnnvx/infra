@@ -232,6 +232,8 @@ kubectl -n <namespace> patch clusters.postgresql.cnpg.io <cluster> --type json -
 
 CNPG suggests `.spec.enablePDB` instead of the maintenance window; the maintenance window is what has been tried here.
 
+After every node reboot, check that the Gateways still have their certificates: `kubectl -n cilium-secrets get secrets` lists one `cilium-sync-secret-*` per certificate. A Cilium operator that restarts while the API server is slow can start its secret sync without the Gateway registration (its log line `Setting up Secret synchronization` then lists only the network policy kinds), and it then deletes the synced certificates as unreferenced. Envoys that already had them keep serving, so this breaks TLS only when a fresh Envoy takes the Gateway's traffic, which can be an hour later: every route answers Cloudflare 525 and LAN pulls from the registry fail. `kubectl -n kube-system rollout restart deploy/cilium-operator` brings the registration and the certificates back.
+
 ### Profile a memory spike
 
 The Kyverno controllers serve Go's pprof on port 6060 when `profiling.enabled` is set in `infrastructure/controllers/kyverno/values.yaml`. The admission controller's and the reports controller's profiling is switched on until their memory spikes are explained. A profile is only useful while the spike is happening, so take it as soon as memory jumps (after a node reboot or API server restart for the reports controller, during the first image verifications for a cold admission controller):
