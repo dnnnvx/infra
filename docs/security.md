@@ -64,7 +64,7 @@ Talos enforces `baseline` cluster-wide. Namespaces then pick a level with labels
 
 | Level | Namespaces |
 |-------|------------|
-| `enforce: restricted` | birdnet-go, bookorbit, casasulgorgo, ddns, gatus, kubbot, kubsage, llama-cpp, marcods, matrix, norish, observability, radicle, silverbullet, tekton-ci, webauth (+ tekton-pipelines, tekton-pipelines-resolvers from upstream) |
+| `enforce: restricted` | birdnet-go, bookorbit, casasulgorgo, ddns, gatus, kubbot, kubsage, llama-cpp, marcods, matrix, norish, observability, silverbullet, tekton-ci, webauth (+ tekton-pipelines, tekton-pipelines-resolvers from upstream) |
 | `warn` + `audit: restricted` (not compliant yet, or has hook/runner pods we can't vouch for) | adguard-home (root), zot (root), cert-manager, cnpg-system, kyverno, flux-system |
 | `enforce: privileged` | home-assistant (`hostNetwork`, matter-server), piraeus-datastore |
 
