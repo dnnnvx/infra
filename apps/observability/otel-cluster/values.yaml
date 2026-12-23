@@ -377,9 +377,11 @@ config:
               - source_labels: [__name__]
                 regex: .+_bucket|kubernetes_feature_enabled
                 action: drop
-          # Kept after drops: 0.8k–2.4k samples per node, growing with the pods on it
+          # Kept after drops: 0.8k–1k samples on a quiet node, 4.6k on nuc-102 once the other nodes'
+          # upgrades drained their pods onto it (2026-12-23, which broke the 4k limit). A drain can put
+          # nearly every pod on one node, so the limit leaves room for that.
           - job_name: cadvisor
-            sample_limit: 4000
+            sample_limit: 10000
             metrics_path: /metrics/cadvisor
             scheme: https
             authorization:
