@@ -1,5 +1,8 @@
 environment := "production"
 context     := "homelab"
+# talosctl's context is named after the cluster (tofu's talosconfig, merged as is); kubectl's is
+# renamed to `context` by add-kubeconfig.
+talos_context := environment
 
 node-1 := "192.168.0.101"
 # node-2 := "192.168.0.102"
@@ -26,8 +29,8 @@ add-talosconfig:
 
 # remove talosconfig context from ~/.talos/config
 rm-talosconfig:
-    yq -i 'del(.contexts.{{ context }})' ~/.talos/config
-    @echo "Removed context '{{ context }}' from ~/.talos/config"
+    yq -i 'del(.contexts.{{ talos_context }})' ~/.talos/config
+    @echo "Removed context '{{ talos_context }}' from ~/.talos/config"
 
 # merge kubeconfig from state into ~/.kube/config, rename context to cluster name
 add-kubeconfig:
@@ -51,7 +54,7 @@ upgrade-nodes:
     IMAGE=$(just tofu output -raw installer_image)
     for node in {{ nodes }}; do
       echo "Upgrading $node..."
-      talosctl --context {{ context }} -n "$node" upgrade --image "$IMAGE" --wait
+      talosctl --context {{ talos_context }} -n "$node" upgrade --image "$IMAGE" --wait
       echo "$node upgraded, waiting for health..."
       sleep 10
     done
