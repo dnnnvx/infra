@@ -238,21 +238,12 @@ kubectl get ciliumnode <node-name> -o jsonpath='{.spec.addresses}' | python3 -m 
 
 ## CNPG (Postgres)
 
+Each app has its own single-instance Cluster in its namespace (`apps/<app>/cnpg-cluster.yaml`); `cnpg-system` holds only the operator.
+
 ```bash
-# Check cluster health
-kubectl get cluster -n cnpg-system
+# Every cluster and its health
+kubectl get clusters.postgresql.cnpg.io -A
 
-# Check pods
-kubectl get pods -n cnpg-system
-
-# Connect as superuser (for admin SQL)
-kubectl exec -it -n cnpg-system \
-  $(kubectl get pods -n cnpg-system -l cnpg.io/instanceRole=primary -o name | head -1) \
-  -- psql -U postgres
-
-# Check init Job logs
-kubectl logs -n cnpg-system job/init-db
-
-# Re-run init Job (has kustomize force annotation — just apply)
-flux reconcile kustomization config --with-source
+# Connect to an app's database as superuser (for admin SQL)
+kubectl exec -it -n <app> <app>-postgres-1 -c postgres -- psql -U postgres -d <app>
 ```
