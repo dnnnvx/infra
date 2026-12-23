@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - cnpg-cluster.yaml
+  - cnpg-backup.yaml
   - pvc-books.yaml
   - pvc-data.yaml
   - deployment.yaml

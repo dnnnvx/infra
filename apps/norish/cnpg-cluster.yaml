@@ -9,6 +9,12 @@ metadata:
     app.kubernetes.io/part-of: norish
 spec:
   instances: 1
+  # WAL archiving and backups to RustFS: apps/norish/cnpg-backup.yaml
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: rustfs
   storage:
     size: 2Gi
     storageClass: piraeus

@@ -45,6 +45,15 @@ spec:
             io.kubernetes.pod.namespace: bookorbit
     - toEntities:
         - kube-apiserver
+    # The database uploads its backups and WAL to RustFS
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: rustfs
+            app.kubernetes.io/name: rustfs
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
     - toEntities:
         - world
       toPorts:

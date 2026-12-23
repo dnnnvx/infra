@@ -10,6 +10,12 @@ metadata:
 spec:
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:17-standard-trixie
+  # WAL archiving and backups to RustFS: apps/bookorbit/cnpg-backup.yaml
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: rustfs
   storage:
     size: 2Gi
     storageClass: piraeus

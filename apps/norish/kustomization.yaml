@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - cnpg-cluster.yaml
+  - cnpg-backup.yaml
   - valkey-statefulset.yaml
   - valkey-service.yaml
   - deployment.yaml

@@ -38,6 +38,13 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: flux-system
             app.kubernetes.io/name: tf-runner
+        # CNPG instances upload backups and WAL (each app's user is limited to its prefix)
+        - matchLabels:
+            io.kubernetes.pod.namespace: norish
+            cnpg.io/cluster: norish-postgres
+        - matchLabels:
+            io.kubernetes.pod.namespace: bookorbit
+            cnpg.io/cluster: bookorbit-postgres
       toPorts:
         - ports:
             - port: "9000"

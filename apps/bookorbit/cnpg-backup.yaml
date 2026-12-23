@@ -1,0 +1,52 @@
+# Nightly base backup plus continuous WAL to RustFS (docs/storage.md#database-backups): restores to
+# any point in the last 7 days. The plugin deletes backups past the window together with their WAL.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: rustfs
+  namespace: bookorbit
+  labels:
+    app.kubernetes.io/part-of: bookorbit
+spec:
+  retentionPolicy: "7d"
+  configuration:
+    # The bookorbit user may only touch this prefix (tofu/modules/rustfs, cnpg_backups)
+    destinationPath: s3://cnpg-backups/bookorbit
+    endpointURL: http://rustfs.rustfs.svc.cluster.local:9000
+    s3AddressingStyle: path
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-backups
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-backups
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  # The sidecar the plugin adds to the Postgres pod, which runs the uploads
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: nightly
+  namespace: bookorbit
+  labels:
+    app.kubernetes.io/part-of: bookorbit
+spec:
+  # Seconds first; UTC. The two apps are 15 minutes apart so they don't upload at once.
+  schedule: "0 15 3 * * *"
+  cluster:
+    name: bookorbit-postgres
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  backupOwnerReference: self

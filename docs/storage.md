@@ -95,5 +95,19 @@ client's namespace (the `secrets` list in `tofu/production/k8s.tf`) or through `
 |---|---|---|
 | `nix-cache` | `nix-cache-read`, `nix-cache-write` (tekton-ci, [Nix cache](cicd.md#nix-cache)) | expire after 30 days |
 | `nvd-mirror` | `nvd-mirror-write` (the `nvd-mirror` CronJob); anonymous read for vulnix in CI scans | none: the CronJob overwrites the feeds |
+| `cnpg-backups` | `cnpg-backups-<app>`, each limited to its `<app>/` prefix ([Database backups](#database-backups)) | none: the CNPG plugin enforces retention |
 
 Don't create buckets or keys in the console. Tofu can't see them.
+
+## Database backups
+
+Each app's CNPG cluster backs up to the `cnpg-backups` bucket on RustFS through CNPG's Barman Cloud plugin (`infrastructure/controllers/cnpg/release-barman-cloud.yaml`): a nightly base backup (`ScheduledBackup` `nightly`, 03:00 UTC for norish and 03:15 for bookorbit) plus every WAL segment as Postgres finishes it, which restores to any point in the last 7 days. The configuration is `apps/<app>/cnpg-backup.yaml` (`ObjectStore` `rustfs`) and the `plugins` section of `apps/<app>/cnpg-cluster.yaml`.
+
+- **What it protects against**: a bad migration, a dropped table or a deleted Cluster. Losing the whole cluster isn't covered: the backups live inside it, and an off-site copy was judged not worth the cost for these apps.
+- **WAL archiving is required**: CNPG only takes object-store backups from a cluster that archives WAL. It's also what makes point-in-time restores possible, at a cost of a few compressed segments a day for databases this size.
+- **Retention is the plugin's, not the bucket's**: `retentionPolicy: "7d"` deletes old backups together with the WAL they need. A bucket lifecycle rule expiring objects by age would delete WAL a kept backup still depends on, and restores would break without any error until you needed one.
+- **One user per app**: `cnpg-backups-<app>` may only read, write and delete under its own prefix, so a compromised database can't touch another app's backups. Delete is allowed because the plugin enforces retention itself.
+- **RustFS's single replica is acceptable here**: losing RustFS's node loses the backup history, not the databases, which sit on replicated `piraeus` volumes; the next nightly starts a new chain.
+- **A failing upload fills the database**: Postgres keeps every WAL segment it couldn't archive, and the app volumes are 2Gi. The archiving alert in [Observability](observability.md) exists to catch this early.
+
+A new app's cluster needs its name in `cnpg_backup_apps` (`tofu/production/rustfs.tf`), which creates its user and its `cnpg-backups` Secret, then its own `cnpg-backup.yaml`, the `plugins` section, an egress rule to RustFS in its network policy, and its namespace in `apps/rustfs/ciliumnetworkpolicy.yaml`.
