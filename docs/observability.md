@@ -218,6 +218,20 @@ kubectl -n observability exec alertmanager-0 -c alertmanager -- amtool --alertma
 
 This is the one silence on `alertname` alone: the restarts it hides are expected, and a container that keeps crashing still shows up as `PodStuck` (CrashLoopBackOff), which stays live. After the maintenance, check `!problems` for anything else that's firing. Expire the silence early if a restart count keeps growing afterwards.
 
+A node upgrade (`just upgrade-nodes`) drains the node first, and the drain stops at a single-instance CNPG Cluster's primary: CNPG gives it a PodDisruptionBudget with `minAvailable: 1`, so it can never be evicted, and Talos gives up after 5 minutes with the node still cordoned and not upgraded. Before draining a node that runs such a primary, put its Cluster in maintenance mode, which drops the PDB and lets the pod restart on the same volume:
+
+```sh
+kubectl -n <namespace> patch clusters.postgresql.cnpg.io <cluster> --type merge --field-manager maintenance -p '{"spec":{"nodeMaintenanceWindow":{"inProgress":true,"reusePVC":true}}}'
+```
+
+The database is down while its pod moves, including the image pull on a freshly rebooted node (several minutes for a Postgres image). Git doesn't set the field, so Flux leaves it alone: remove it afterwards and check that `<cluster>-primary` is back in `kubectl get pdb -A`:
+
+```sh
+kubectl -n <namespace> patch clusters.postgresql.cnpg.io <cluster> --type json -p '[{"op":"remove","path":"/spec/nodeMaintenanceWindow"}]'
+```
+
+CNPG suggests `.spec.enablePDB` instead of the maintenance window; the maintenance window is what has been tried here.
+
 ### Profile a memory spike
 
 The Kyverno controllers serve Go's pprof on port 6060 when `profiling.enabled` is set in `infrastructure/controllers/kyverno/values.yaml`. The admission controller's and the reports controller's profiling is switched on until their memory spikes are explained. A profile is only useful while the spike is happening, so take it as soon as memory jumps (after a node reboot or API server restart for the reports controller, during the first image verifications for a cold admission controller):
